@@ -107,11 +107,12 @@ function Install-AgentsAccount {
   if ($rules -notcontains 'pull_request') { throw "La branche main n'est pas protégée. Dis-le-moi dans la conversation Claude Code." }
 
   Write-Line "Les agents auront leur propre compte GitHub : ils ne pourront ni approuver ni fusionner à ta place."
+  Write-Line "GitHub ne permet pas de le créer depuis ton compte : c'est une inscription normale, faite à part."
   Write-Line 'Ouvre une fenêtre de navigation privée et garde-la pendant toute cette étape.'
   Write-Host ''
   Set-Clipboard -Value 'https://github.com/signup'
   Write-Line "1. L'adresse d'inscription est copiée : colle-la dans la fenêtre privée et crée le compte."
-  Write-Line '   Il lui faut une autre adresse e-mail et un autre mot de passe que les tiens.'
+  Write-Line '   Il lui faut une autre adresse e-mail que la tienne (un alias suffit) et un autre mot de passe.'
   $null = Wait-Enter
   Set-Clipboard -Value 'https://github.com/settings/security'
   Write-Line '2. Adresse suivante copiée : active la double authentification et garde les codes de secours.'
@@ -156,14 +157,14 @@ function Connect-ClaudeToGitHub {
   Write-Line "   Si elle est déjà installée, vérifie seulement ce choix."
   $null = Wait-Enter
   Start-Process 'https://github.com'
-  Write-Line "2. Dans GitHub, clique sur ta photo, change de compte, puis ajoute $login. Reste sur ce compte."
+  Write-Line "2. Dans GitHub, clique sur ta photo, puis sur « Add account », et connecte-toi avec $login."
   $null = Wait-Enter
   Start-Process 'https://claude.ai/customize/connectors'
   Write-Line "3. Dans Claude, trouve GitHub dans la liste. Avec « Plus d'actions », déconnecte-le, puis reconnecte-le."
-  Write-Line "   GitHub doit te demander l'accord de $login."
+  Write-Line "   Quand GitHub demande quel compte utiliser, choisis $login."
   Write-Line '   Désormais, tes sessions cloud ne voient que les repos privés où ce compte est invité.'
   $null = Wait-Enter
-  Write-Line "4. Dans GitHub, reviens sur ton compte $Owner, au même endroit."
+  Write-Line "4. Dans GitHub, clique sur ta photo, puis sur « Switch account », et reviens sur $Owner."
   $null = Wait-Enter
 }
 
@@ -174,7 +175,8 @@ function Save-FactoryToken {
     ForEach-Object { "$_=write" }
   Start-Process ('https://github.com/settings/personal-access-tokens/new?name=Usine&description=Cree+et+configure+les+repos&expires_in=366&' +
     ($rights -join '&') + '&vulnerability_alerts=read&plan=read')
-  Write-Line "La page est déjà remplie. Choisis seulement « All repositories », puis crée le jeton."
+  Write-Line "Si GitHub demande quel compte utiliser, choisis $Owner. La page est déjà remplie :"
+  Write-Line "choisis seulement « All repositories », puis crée le jeton."
   Write-Line "C'est le jeton le plus sensible : il sert à créer et configurer tes repos."
 
   $privateRepos = 'user/repos?affiliation=owner&visibility=private&per_page=100'
