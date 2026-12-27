@@ -1,0 +1,76 @@
+{
+  "veille": {
+    "jours": 8,
+    "sources": [
+      {
+        "nom": "Claude Code, versions",
+        "type": "flux",
+        "url": "https://code.claude.com/docs/en/changelog/rss.xml",
+        "max": 10,
+        "extrait": 1500
+      },
+      {
+        "nom": "Claude, articles",
+        "type": "flux",
+        "url": "https://claude.com/blog/rss.xml",
+        "max": 15
+      },
+      {
+        "nom": "Anthropic, actualités",
+        "type": "anthropic",
+        "url": "https://www.anthropic.com/news",
+        "max": 10
+      },
+      {
+        "nom": "Anthropic, ingénierie",
+        "type": "anthropic",
+        "url": "https://www.anthropic.com/engineering",
+        "max": 5
+      },
+      {
+        "nom": "GitHub, nouveautés",
+        "type": "flux",
+        "url": "https://github.blog/changelog/feed/",
+        "pages": 5,
+        "max": 20
+      },
+      {
+        "nom": "Cloudflare, nouveautés",
+        "type": "flux",
+        "url": "https://developers.cloudflare.com/changelog/rss/index.xml",
+        "max": 15
+      },
+      {
+        "nom": "Hacker News, les plus votés",
+        "type": "hackernews",
+        "url": "https://hn.algolia.com/api/v1/search",
+        "points": 300,
+        "max": 25
+      },
+      {
+        "nom": "GitHub, projets en vogue cette semaine",
+        "type": "github-trending",
+        "url": "https://github.com/trending?since=weekly",
+        "max": 15
+      },
+      {
+        "nom": "Simon Willison, IA et outils",
+        "type": "flux",
+        "url": "https://simonwillison.net/atom/everything/",
+        "max": 15
+      },
+      {
+        "nom": "OpenAI, actualités",
+        "type": "flux",
+        "url": "https://openai.com/news/rss.xml",
+        "max": 10
+      },
+      {
+        "nom": "Hugging Face, articles",
+        "type": "flux",
+        "url": "https://huggingface.co/blog/feed.xml",
+        "max": 10
+      }
+    ]
+  }
+}
