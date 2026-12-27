@@ -132,7 +132,7 @@ function Install-AgentsAccount {
   $login = $user.Body.login
 
   # GitHub returns an invitation, or nothing when the account already has access.
-  $invitation = Invoke-Gh api --method PUT "repos/$Repo/collaborators/$login" -f permission=push --jq .id
+  $invitation = Invoke-Gh api --method PUT "repos/$Repo/collaborators/$login" --jq .id
   if ($invitation) {
     $answer = Invoke-Api "$GitHubApi/user/repository_invitations/$invitation" $token 'Patch'
     if ($answer.Status -ne 204) { throw "Le compte $login n'a pas pu accepter l'invitation (réponse $($answer.Status))." }
@@ -159,7 +159,8 @@ function Connect-ClaudeToGitHub {
   Write-Line "2. Dans GitHub, clique sur ta photo, change de compte, puis ajoute $login. Reste sur ce compte."
   $null = Wait-Enter
   Start-Process 'https://claude.ai/customize/connectors'
-  Write-Line "3. Dans Claude, déconnecte GitHub, puis reconnecte-le. GitHub doit te demander l'accord de $login."
+  Write-Line "3. Dans Claude, trouve GitHub dans la liste. Avec « Plus d'actions », déconnecte-le, puis reconnecte-le."
+  Write-Line "   GitHub doit te demander l'accord de $login."
   Write-Line '   Désormais, tes sessions cloud ne voient que les repos privés où ce compte est invité.'
   $null = Wait-Enter
   Write-Line "4. Dans GitHub, reviens sur ton compte $Owner, au même endroit."

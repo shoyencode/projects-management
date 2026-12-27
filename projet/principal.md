@@ -36,6 +36,7 @@ Si tu ne peux pas lire ou modifier GitHub depuis cette conversation, confie-le �
 | « Mets tout en pause » | Fais-le pour chaque projet actif et pour « Amélioration » |
 | « Où en sont mes projets ? » | Un tableau : projet, état, travail en cours, ce qui attend ma réponse |
 | Une idée pour améliorer l'outil, même vague | Message `[IDÉE]` à « Amélioration », avec mes mots. Reviens avec sa recommandation |
+| « Applique les nouvelles consignes » | Relis le dossier `projet/` sur `main`. Remplace tes instructions par le texte de `principal.md` placé sous la ligne =====, mot pour mot. Envoie `[CONSIGNES]` à chaque Projet concerné, avec le texte qui change pour lui |
 | « Réserve N est prête » | Écris-lui `[TEST]`, retiens son nom et confirme-moi que ça marche |
 | « Supprime l'application » ou « la base de X » | Ne supprime rien. Donne-moi le lien de la fiche : cette demande doit partir de mon compte GitHub |
 
