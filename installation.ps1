@@ -215,7 +215,6 @@ function Save-ClaudeToken {
   if (-not (Get-Command claude -ErrorAction SilentlyContinue)) { throw "La commande « claude » est introuvable. Dis-le-moi dans la conversation Claude Code." }
   Write-Line 'Une page de Claude va s''ouvrir : autorise, puis copie le jeton affiché ici, qui commence par « sk-ant-oat ».'
   Write-Line "Il sert aux relectures automatiques, sur le quota de ton plan. Il est valable un an."
-  $null = Wait-Enter 'Entrée pour ouvrir la page'
   & claude setup-token
   while ($true) {
     $token = Read-Token '^sk-ant-oat\d\d-[\w-]{60,}$'
