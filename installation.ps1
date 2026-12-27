@@ -112,7 +112,8 @@ function Install-AgentsAccount {
   Write-Host ''
   Set-Clipboard -Value 'https://github.com/signup'
   Write-Line "1. L'adresse d'inscription est copiée : colle-la dans la fenêtre privée et crée le compte."
-  Write-Line '   Il lui faut une autre adresse e-mail que la tienne (un alias suffit) et un autre mot de passe.'
+  Write-Line '   Donne-lui un autre mot de passe, et une autre adresse dans une vraie messagerie, comme Proton Mail.'
+  Write-Line "   Pas d'adresse jetable ni de service d'alias : GitHub peut bloquer le compte sans prévenir."
   $null = Wait-Enter
   Set-Clipboard -Value 'https://github.com/settings/security'
   Write-Line '2. Adresse suivante copiée : active la double authentification et garde les codes de secours.'
@@ -131,6 +132,13 @@ function Install-AgentsAccount {
     else { break }
   }
   $login = $user.Body.login
+
+  # GitHub can hide a new account from everyone else without telling its owner: its work would stay invisible.
+  try { $null = Invoke-Gh api "users/$login" --jq .login }
+  catch {
+    Write-Problem $_.Exception.Message
+    throw "Ton compte ne voit pas le compte $login. GitHub l'a peut-être bloqué : demande une vérification sur https://support.github.com/contact"
+  }
 
   # GitHub returns an invitation, or nothing when the account already has access.
   $invitation = Invoke-Gh api --method PUT "repos/$Repo/collaborators/$login" --jq .id
