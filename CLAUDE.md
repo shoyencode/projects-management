@@ -22,3 +22,4 @@ L'outil qui encadre tous les projets du propriétaire : consignes des Projets Cl
 - Code, commentaires et messages de commit en anglais (`type(scope): summary`). Textes lus par le propriétaire en français simple et court.
 - Pas de dépendance quand Node suffit. Pas de code « au cas où ».
 - `installation.ps1` reste compatible avec Windows PowerShell 5.1, donc enregistré en UTF-8 avec BOM.
+
