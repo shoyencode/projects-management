@@ -40,13 +40,11 @@ async function main() {
 
   let version;
   let commit;
-  let files = [];
   if (env.TARGET === 'production') {
     ({ version } = JSON.parse(await readFile('package.json', 'utf8')));
     commit = versionCommit(git, version);
     if (!commit) return console.log(`Version ${version} is already in production.`);
     git('checkout', '--quiet', commit);
-    files = await host.backUp(name);
   }
 
   execFileSync('npm', ['ci', '--no-audit', '--no-fund'], { stdio: 'inherit' });
@@ -56,7 +54,8 @@ async function main() {
 
   if (version) {
     const notes = `${versionNotes(await readFile('CHANGELOG.md', 'utf8'), version)}\n\n${url}`;
-    connect(env.GITHUB_TOKEN).release(repository, { tag: `v${version}`, title: `Version ${version}`, notes, files, commit });
+    // Never attach a copy of the database: the releases of a public repository can be downloaded by anyone.
+    connect(env.GITHUB_TOKEN).release(repository, { tag: `v${version}`, title: `Version ${version}`, notes, commit });
   }
 }
 
