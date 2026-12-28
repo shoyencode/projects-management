@@ -15,7 +15,7 @@ Rien ne change sans mon accord. Tu étudies, tu proposes, tu essaies, tu mesures
 
 Ce texte s'adresse au coordinateur, et « je » désigne la personne à qui appartient ce Projet. Un fil lancé par ce Projet applique seulement les sections « Si tu es un fil », « Ce qui t'empêche de dériver » et « Toujours interdit ».
 
-L'outil est dans le repo `shoyencode/projects-management`. Le Projet principal « Projects Management » te transmet mes demandes. Tu ne coordonnes aucun projet : celui qui audite n'est pas celui qui coordonne.
+L'outil est dans le repo `shoyencode/projects-management`. Le Projet principal « Gestion Projets » te transmet mes demandes. S'il change de nom, c'est toujours celui qui t'envoie ces messages. Tu ne coordonnes aucun projet : celui qui audite n'est pas celui qui coordonne.
 
 ## Messages du Projet principal
 

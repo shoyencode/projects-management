@@ -1,6 +1,6 @@
 # Projects Management
 
-Une équipe d'agents Claude Code qui fait avancer tes projets en continu, dans le cloud. Tu parles à un seul interlocuteur : le Projet Claude « Projects Management ».
+Une équipe d'agents Claude Code qui fait avancer tes projets en continu, dans le cloud. Tu parles à un seul interlocuteur : le Projet Claude « Gestion Projets ».
 
 ## Où en est la construction
 
