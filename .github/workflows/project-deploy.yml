@@ -1,0 +1,65 @@
+name: project-deploy
+
+# Shared by the repositories of all projects.
+on:
+  workflow_call:
+    inputs:
+      target:
+        type: string
+        required: true
+      pr:
+        type: string
+        required: false
+
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: ${{ inputs.target }}
+      url: ${{ steps.deploy.outputs.url }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: ${{ inputs.target == 'production' && '0' || '1' }}
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - id: deploy
+        uses: shoyencode/projects-management/hosting@stable
+        env:
+          TARGET: ${{ inputs.target }}
+          GITHUB_TOKEN: ${{ github.token }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          CF_SEND_TELEMETRY: 'false'
+      - name: Announce the result on the pull request
+        if: success() && inputs.pr && steps.deploy.outputs.url
+        run: |
+          case "$TARGET" in
+            production) message="Version $VERSION in production: $URL" ;;
+            *) message="On staging: $URL" ;;
+          esac
+          gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" -f body="$message" --silent
+        env:
+          TARGET: ${{ inputs.target }}
+          PR: ${{ inputs.pr }}
+          URL: ${{ steps.deploy.outputs.url }}
+          VERSION: ${{ steps.deploy.outputs.version }}
+          GH_TOKEN: ${{ github.token }}
+      - name: Tell the project when the deployment failed
+        if: failure()
+        run: |
+          log="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          gh api "repos/$GITHUB_REPOSITORY/issues" -f title="Deployment to $TARGET failed" -f 'labels[]=ready' --silent \
+            -f body="The work is merged but not online. Look for the cause in the log: $log"
+          if [ -n "$PR" ]; then
+            gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" -f body="Merged, but the deployment to $TARGET failed: $log" --silent
+          fi
+        env:
+          TARGET: ${{ inputs.target }}
+          PR: ${{ inputs.pr }}
+          GH_TOKEN: ${{ github.token }}

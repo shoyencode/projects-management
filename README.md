@@ -1,79 +1,85 @@
 # Projects Management
 
-Une équipe d'agents Claude Code qui fait avancer tes projets en continu, dans le cloud. Tu parles à un seul interlocuteur : le Projet Claude « Gestion Projets ».
+A team of Claude Code agents that keeps your projects moving, in the cloud. You talk to a single contact: the Claude Project « Gestion Projets ».
 
-## Où en est la construction
+You and the coordinator speak French. Everything else is in English: code, branches, commits, pull requests, issues, labels, messages between Projects and documents.
 
-| Étape | État |
+## Progress
+
+| Step | State |
 |---|---|
-| 1. Préparation : consignes des Projets, veille, installation guidée | Fait |
-| 2. Installation unique | Fait |
-| 3. Essai des liaisons entre les Projets, GitHub et Claude | Fait |
-| 4. Usine, porte de fusion et hébergement, nécessaires aux projets avec du code | Fait |
-| 5. Projet pilote | **À toi** : donne ton idée au coordinateur |
-| 6. Audit et amélioration chaque semaine | À venir |
+| 1. Preparation: instructions of the Projects, watch, guided setup | Done |
+| 2. One-time setup | Done |
+| 3. Trial of the connections between the Projects, GitHub and Claude | Done |
+| 4. Factory, merge gate and hosting, needed by projects with code | Done |
+| 5. Pilot project | **Your turn**: give your idea to the coordinator |
+| 6. Audit and improvement every week | To come |
 
-Le détail est dans [docs/PLAN.md](docs/PLAN.md).
+The details are in [docs/DESIGN.md](docs/DESIGN.md).
 
-## Installer
+## Setup
 
-Une seule fois, dans un terminal PowerShell ouvert dans ce dossier :
+Only once, in a PowerShell terminal opened in this folder:
 
 ```powershell
-.\installation.ps1
+.\setup.ps1
 ```
 
-Le script te guide en 6 étapes et reprend là où tu t'es arrêté. `-Etat` montre ce qui est fait, `-Etape 3` refait une étape.
+The script guides you through 6 steps and picks up where you stopped. `-Status` shows what is done, `-Step 3` runs one step again.
 
-## Ce que tu peux dire au coordinateur
+## What you can tell the coordinator
 
-| Tu dis | Ce qui se passe |
+In French, in your own words. For example:
+
+| You say | What happens |
 |---|---|
-| « Nouveau projet : … » | Il pose ses questions, puis propose les grandes lignes à valider |
-| « Démarre X » | Un Projet de la réserve prend le relais et les agents commencent |
-| « Mets X en pause » | Les agents enregistrent leur travail et s'arrêtent |
-| « Redémarre X » | Il fait le point, puis les agents reprennent |
-| « Clôture X » | Bilan final, sauvegarde de la base, repo en lecture seule. Rien n'est supprimé |
-| « X a besoin de code » | Le projet reçoit un repo, avec ses protections et son hébergement |
-| « Mets tout en pause » | Tous les projets s'arrêtent, amélioration comprise |
-| « Où en sont mes projets ? » | Un tableau : état, travail en cours, ce qui attend ta réponse |
-| Une idée pour améliorer cet outil | Il l'étudie et revient avec une recommandation |
+| « Nouveau projet : … » | It asks its questions, then proposes an outline to validate |
+| « Démarre X » | A Project of the reserve takes over and the agents start |
+| « Mets X en pause » | The agents save their work and stop |
+| « Redémarre X » | It takes stock, then the agents go on |
+| « Clôture X » | Final report, backup of the database, repository read-only. Nothing is deleted |
+| « X a besoin de code » | The project gets a repository, with its protections and its hosting |
+| « Mets tout en pause » | Every project stops, improvement included |
+| « Où en sont mes projets ? » | A table: state, current work, what waits for your answer |
+| An idea to improve this tool | It has the idea studied and comes back with a recommendation |
 
-## Ce qui se passe pour le code
+The interface of an application is in English, unless you choose another language when you validate the outline.
 
-1. Chaque travail arrive dans une PR. La porte applique ses règles, vérifie elle-même les conditions de réussite du projet, puis Claude relit.
-2. Un changement ordinaire fusionne seul et part en préproduction. Le lien s'affiche dans la PR.
-3. Un changement sensible (connexion, données, argent, dépendances, règles des agents, plus de 400 lignes) attend ton bouton « Approve » dans GitHub. Une nouvelle version en production aussi. Après chaque accord, le coordinateur te confirme la fusion, puis la mise en production avec le numéro de version et le lien.
-4. Pour un nouveau projet, tout attend d'abord ton accord. Tu demandes la fusion automatique quand tu es prêt.
+## What happens to code
 
-## Les conditions de réussite
+1. Every piece of work arrives in a pull request. The gate applies its rules, checks the conditions of success of the project itself, then Claude reviews.
+2. An ordinary change merges on its own and goes to staging. The link appears in the pull request.
+3. A sensitive change (sign-in, data, money, dependencies, rules of the agents, more than 400 lines) waits for your "Approve" button in GitHub. So does a new version for production. After each approval, the coordinator confirms the merge, then the release with its version number and its link.
+4. In a new project, everything waits for your approval at first. You ask for automatic merges when you are ready.
 
-Chaque repo a un fichier `conditions.json` : les commandes qui doivent réussir, le nombre de lignes avant de te demander, et si la fusion est automatique. Pour en ajouter une, demande-la au coordinateur, par exemple « exige que la page d'accueil de X se charge en moins de 2 secondes ». Le changement attend ton « Approve ».
+## Conditions of success
 
-Un agent ne peut ni contourner ce fichier ni inventer un résultat : la porte lit la version de `main`, lance les commandes elle-même, et possède seule la clé qui permet de modifier `main`.
+Every repository has a file `conditions.json`: the commands that must succeed, the number of lines above which you are asked, and whether merges are automatic. To add a condition, ask the coordinator, for example « exige que la page d'accueil de X se charge en moins de 2 secondes ». The change waits for your "Approve".
 
-**Limite à connaître.** Un agent peut encore écrire du mauvais code ou un test qui ne prouve rien. Il ne peut plus le cacher : tout passe par la relecture de Claude, qui peut se tromper.
+An agent can neither get around this file nor make up a result: the gate reads the version on `main`, runs the commands itself, and is the only one to hold the key that can change `main`.
 
-## Supprimer une application
+**A limit to know about.** An agent can still write bad code, or a test that proves nothing. It can no longer hide it: everything goes through the review by Claude, which can be wrong.
 
-Ajoute toi-même l'étiquette `supprimer-application` sur la fiche du projet. L'usine sauvegarde la base dans les versions du repo, puis supprime l'application et la base.
+## Deleting an application
 
-## À qui tu parles
+Add the label `delete-app` to the sheet of the project yourself. The factory backs up the database in the releases of the repository, then deletes the application and the database.
 
-Seulement au Projet « Gestion Projets ». Les autres lui posent leurs questions, et il te les transmet. Il te reste deux gestes ailleurs : le bouton « Approve » dans GitHub, et la création de Projets vides pour la réserve.
+## Who you talk to
 
-## Tout arrêter tout de suite
+Only the Project « Gestion Projets ». The others ask it their questions, and it passes them on to you. Two actions are left elsewhere: the "Approve" button in GitHub, and creating empty Projects for the reserve.
 
-Dans chaque Projet Claude concerné : réglages, puis « Avancé », puis « Pause ». Pour repartir, « Reprendre » au même endroit, puis dis-le au coordinateur.
+## Stopping everything at once
 
-## Recréer la réserve
+In each Claude Project concerned: settings, then "Advanced", then "Pause". To start again, "Resume" in the same place, then tell the coordinator.
 
-Claude ne peut pas créer un Projet lui-même : il se sert dans une réserve de Projets vides. Le coordinateur te prévient quand il n'en reste qu'un.
+## Refilling the reserve
 
-1. Crée un Projet nommé « Réserve 4 », puis 5, 6…
-2. Colle dans sa conversation tout le contenu de [projet/reserve.md](projet/reserve.md).
-3. Dis au coordinateur : « Réserve 4 est prête ». Réponds « Toujours autoriser » quand il lui écrit.
+Claude cannot create a Project itself: it takes one from a reserve of empty Projects. The coordinator warns you when only one is left.
 
-## Remplacer un jeton expiré
+1. Create a Project named « Réserve 4 », then 5, 6…
+2. Paste the whole content of [projects/dedicated.md](projects/dedicated.md) in its conversation.
+3. Tell the coordinator: « Réserve 4 est prête ». Answer "Always allow" when it writes to that Project.
 
-Le jeton de l'usine et celui de Claude durent un an. Pour les remplacer : `.\installation.ps1 -Etape 3`.
+## Replacing an expired token
+
+The factory token and the Claude token last one year. To replace them: `.\setup.ps1 -Step 3`.

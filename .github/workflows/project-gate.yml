@@ -1,0 +1,80 @@
+name: project-gate
+
+# The merge gate, shared by the repositories of all projects. It only trusts what it checks itself:
+# everything here runs from main, whatever the branches of a project contain.
+on:
+  workflow_call:
+    inputs:
+      pr:
+        type: string
+        required: true
+
+jobs:
+  prepare: # Fixed rules. Nothing from the pull request is run.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-slim
+    timeout-minutes: 3
+    outputs:
+      brief: ${{ steps.gate.outputs.brief }}
+    steps:
+      - id: gate
+        uses: shoyencode/projects-management/gate@stable
+        env:
+          STEP: prepare
+          PR: ${{ inputs.pr }}
+          STATE: ${{ vars.STATE }}
+          GITHUB_TOKEN: ${{ github.token }}
+
+  verify: # Runs the code of the pull request: no secret, read-only access, no cache to poison.
+    needs: prepare
+    if: needs.prepare.outputs.brief
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    cache-mode: none
+    env:
+      CHROME_PATH: /usr/bin/google-chrome # Already on the runner, as in Claude Code cloud sessions.
+      CF_SEND_TELEMETRY: 'false'
+      COMMANDS: ${{ toJSON(fromJSON(needs.prepare.outputs.brief).commands) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ fromJSON(needs.prepare.outputs.brief).base }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Merge the pull request, as main would be
+        run: git -c user.name=gate -c user.email=gate@users.noreply.github.com merge --no-ff -m trial "$SHA"
+        env:
+          SHA: ${{ fromJSON(needs.prepare.outputs.brief).sha }}
+      - name: Look for secrets
+        run: docker run --rm -v "$PWD:/repo" ghcr.io/gitleaks/gitleaks:v8.30.1 dir /repo --no-banner --redact
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - name: Conditions
+        run: |
+          jq -r '.[]' <<< "$COMMANDS" | while IFS= read -r command; do
+            echo "::group::$command"
+            bash -eo pipefail -c "$command" < /dev/null
+            echo "::endgroup::"
+          done
+
+  decide: # Review by Claude, then the merge, with the only key that can change main.
+    needs: [prepare, verify]
+    if: always() && needs.prepare.outputs.brief
+    runs-on: ubuntu-slim
+    timeout-minutes: 14
+    environment:
+      name: gate
+      deployment: false
+    steps:
+      - uses: shoyencode/projects-management/gate@stable
+        env:
+          STEP: decide
+          BRIEF: ${{ needs.prepare.outputs.brief }}
+          VERIFICATION: ${{ needs.verify.result }}
+          GITHUB_TOKEN: ${{ github.token }}
+          GATE_KEY: ${{ secrets.GATE_KEY }}
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}

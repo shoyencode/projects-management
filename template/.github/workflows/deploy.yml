@@ -1,0 +1,30 @@
+name: deploy
+run-name: Deployment to ${{ inputs.target }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: Where to deploy
+        type: choice
+        options: [staging, production]
+        default: staging
+      pr:
+        description: Pull request where the result is announced
+        required: false
+
+permissions:
+  contents: write
+  issues: write
+  pull-requests: write
+
+concurrency:
+  group: deploy-${{ inputs.target }}
+
+jobs:
+  deploy:
+    uses: {{owner}}/projects-management/.github/workflows/project-deploy.yml@stable
+    with:
+      target: ${{ inputs.target }}
+      pr: ${{ inputs.pr }}
+    secrets: inherit

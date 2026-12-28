@@ -1,31 +1,32 @@
 # projects-management
 
-L'outil qui encadre tous les projets du propriétaire : consignes des Projets Claude, usine à repos, porte de fusion, hébergement et veille. `README.md` explique l'usage, `docs/PLAN.md` la conception.
+The tool that runs all the projects of the owner: instructions of the Claude Projects, repository factory, merge gate, hosting and watch. `README.md` explains how to use it, `docs/DESIGN.md` how it is designed.
 
-## Où est quoi
+## What is where
 
-- `projet/` : `principal.md`, `reserve.md` et `amelioration.md` contiennent un message à coller dans un Projet Claude, la ligne `=====`, puis les consignes de ce Projet (16 000 caractères au plus). `relance.md` et `bilan.md` sont les textes des tâches planifiées.
-- `usine/` : crée le repo d'un projet et applique son état. Lancée par une étiquette sur une issue (`.github/workflows/usine.yml`).
-- `modele/` : les fichiers de départ de chaque nouveau repo. Les mots entre doubles accolades sont remplis par `usine/modele.mjs`.
-- `porte/` : la porte de fusion, en trois étapes. `preparer.mjs` : règles fixes. Puis le travail « verifier » de `projet-porte.yml` lance les conditions du projet (`conditions.json`), sans aucun secret. `decider.mjs` : relecture par Claude (`relecteur.md`), puis fusion avec la clé de la porte, la seule à pouvoir modifier `main`.
-- `hebergement/` : un fichier par hébergeur, avec les mêmes opérations.
-- `.github/workflows/projet-*.yml` : contrôles partagés par les repos de tous les projets.
-- `veille/collecter.mjs` : collecte des sources, sans IA. Le résultat est publié dans la branche `donnees`, fichier `veille/derniere.md`.
-- `reglages.json` : ce qui doit pouvoir changer sans toucher au code.
-- `installation.ps1` : installation unique, lancée par le propriétaire sur Windows.
+- `projects/`: `main.md`, `dedicated.md` and `improvement.md` hold a message to paste in a Claude Project, the line `=====`, then the instructions of that Project (16,000 characters at most). `follow-up.md` and `report.md` are the texts of the scheduled tasks.
+- `factory/`: creates the repository of a project and applies its state. Started by a label on an issue (`.github/workflows/factory.yml`).
+- `template/`: the first files of every new repository. The words between double braces are filled in by `factory/template.mjs`.
+- `gate/`: the merge gate, in three steps. `prepare.mjs`: fixed rules. Then the job "verify" of `project-gate.yml` runs the conditions of the project (`conditions.json`), without any secret. `decide.mjs`: review by Claude (`reviewer.md`), then the merge with the key of the gate, the only one that can change `main`.
+- `hosting/`: one file per host, with the same operations.
+- `.github/workflows/project-*.yml`: checks shared by the repositories of all projects.
+- `watch/collect.mjs`: collects the sources, without AI. The result is published in the branch `data`, file `watch/latest.md`.
+- `settings.json`: what must be able to change without touching the code.
+- `setup.ps1`: one-time setup, run by the owner on Windows.
 
-## Vérifier
+## Checking
 
-- `npm test` lance tous les tests. Il n'y a aucune dépendance à installer.
-- Après un changement dans `modele/` : le rendre dans un dossier temporaire avec `lireModele`, puis y lancer `npm install` et `npm run check`.
-- `npm run veille` affiche une vraie collecte. Dans une session cloud, une partie des sources est bloquée par le réseau : c'est normal.
+- `npm test` runs every test. There is no dependency to install.
+- After a change in `template/`: render it in a temporary folder with `readTemplate`, then run `npm install` and `npm run check` there.
+- `npm run watch` shows a real collection. In a cloud session, the network blocks some of the sources: this is normal.
 
-## Règles
+## Rules
 
-- Une PR = un sujet, moins de 400 lignes. Tout changement attend l'accord du propriétaire dans GitHub.
-- Les projets utilisent l'étiquette `stable`, qui suit `main` après chaque fusion : une erreur fusionnée ici touche tous les projets.
-- Une règle et ce qui la mesure ne changent jamais dans la même PR.
-- Un mot entre crochets (`[PAUSE]`…) ajouté ou retiré dans un fichier de `projet/` change aussi dans les autres. Un test le vérifie.
-- Code, commentaires et messages de commit en anglais (`type(scope): summary`). Textes lus par le propriétaire en français simple et court.
-- Pas de dépendance quand Node suffit. Pas de code « au cas où ».
-- `installation.ps1` reste compatible avec Windows PowerShell 5.1, donc enregistré en UTF-8 avec BOM.
+- Everything is in English: code, comments, file names, branches, commit messages (`type(scope): summary`), pull requests, issues, labels, documents. The only exception is what the owner and the main coordinator say to each other, in French.
+- One pull request = one subject, under 400 lines. Every change waits for the owner's approval in GitHub.
+- The projects use the tag `stable`, which follows `main` after each merge: a mistake merged here affects every project.
+- A rule and what measures it never change in the same pull request.
+- A word in brackets (`[PAUSE]`…) added to or removed from a file of `projects/` also changes in the others. A test checks it.
+- Texts read by the owner are short and in plain words.
+- No dependency when Node is enough. No code "just in case".
+- `setup.ps1` stays compatible with Windows PowerShell 5.1, so it is saved in UTF-8 with a byte order mark.

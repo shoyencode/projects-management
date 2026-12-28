@@ -1,0 +1,14 @@
+name: gate
+description: One step of the merge gate, chosen with STEP (prepare or decide).
+
+outputs:
+  brief:
+    description: What the next jobs need, empty when there is nothing more to do
+    value: ${{ steps.gate.outputs.brief }}
+
+runs:
+  using: composite
+  steps:
+    - id: gate
+      shell: bash
+      run: node "$GITHUB_ACTION_PATH/gate.mjs"

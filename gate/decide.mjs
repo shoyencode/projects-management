@@ -1,0 +1,64 @@
+// Last step of the gate, once it has checked the conditions itself: review by Claude, then the merge,
+// unless the owner must approve first.
+
+import { isApproved, pullRequest } from './pr.mjs';
+
+function writeReview(answer, round, max) {
+  if (answer.verdict === 'ok') return `### Review: nothing to fix\n\n${answer.summary}`;
+  const points = answer.problems.map(
+    ({ file, line, problem, proof, fix }, index) => `${index + 1}. **\`${file}:${line}\`**: ${problem}\n   - Proof: ${proof}\n   - Fix: ${fix}`,
+  );
+  return `### Review: to fix (${round} of ${max})\n\n${points.join('\n')}`;
+}
+
+export async function decide(brief, { github, reviewer, download, merge, settings, verification, repository, owner, url, key }) {
+  const { number, sha, base, maxReviews, targets } = brief;
+  const sensitive = [...brief.sensitive];
+  const here = `repos/${repository}`;
+  const pr = github.api('GET', `${here}/pulls/${number}`);
+  if (pr.state !== 'open' || pr.head.sha !== sha) return 'The pull request changed meanwhile: another run takes care of it.';
+  const { setStatus, post, readVerdicts } = pullRequest({ github, repository, number, sha, url, key });
+  if (verification !== 'success') return setStatus('failure', 'Conditions not met. See the check "verify" of the pull request.');
+
+  // 1. Review by Claude, once per commit.
+  const reviews = github.api('GET', `${here}/pulls/${number}/reviews?per_page=100`);
+  const earlier = readVerdicts(reviews);
+  let verdict = earlier.find((found) => found.sha === sha && found.verdict);
+  if (!verdict) {
+    const round = earlier.filter((found) => found.verdict === 'fix').length + 1;
+    if (round > maxReviews) {
+      github.api('POST', `${here}/issues/${number}/labels`, { labels: ['blocked'] });
+      return setStatus('failure', `Blocked: ${maxReviews} reviews without an agreement.`);
+    }
+    const mission = pr.body?.match(/^(?:closes|refs) #(\d+)/im)?.[1];
+    const issue = mission && github.find(`${here}/issues/${mission}`);
+    const answer = await reviewer(
+      {
+        ...(await download(number, sha)),
+        mission: issue ? `# ${issue.title}\n\n${issue.body ?? ''}` : 'No mission: automatic update of the dependencies.',
+        description: `# ${pr.title}\n\n${pr.body ?? ''}`,
+      },
+      settings,
+    );
+    if (answer.quota) return setStatus('pending', 'Claude quota used up: the next follow-up resumes the review.');
+    if (answer.error) return setStatus('error', `Review impossible: ${answer.error}`);
+    verdict = { verdict: answer.verdict, sensitive: answer.sensitive ? answer.reason || 'data or access' : '', points: answer.problems.length };
+    post(writeReview(answer, round, maxReviews), verdict);
+  }
+  if (verdict.verdict !== 'ok') return setStatus('failure', `To fix: ${verdict.points} point(s). See the pull request.`);
+
+  // 2. The owner's approval, when it is needed.
+  if (verdict.sensitive) sensitive.push(verdict.sensitive);
+  if (sensitive.length > 0 && !isApproved(reviews, owner, sha)) return setStatus('pending', `Waiting for the approval of ${owner}: ${sensitive.join('; ')}`);
+
+  // 3. Merge exactly what was checked. If main moved on meanwhile, check again on top of it.
+  const mention = pr.body?.match(/^(?:closes|refs) #\d+/im)?.[0] ?? '';
+  const start = (workflow, inputs) => github.api('POST', `${here}/actions/workflows/${workflow}/dispatches`, { ref: 'main', inputs });
+  if (!(await merge({ base, sha, message: `${pr.title} (#${number})\n\n${mention}` }))) {
+    start('gate.yml', { pr: String(number) });
+    return setStatus('pending', 'main moved on: checking again.');
+  }
+  setStatus('success', sensitive.length > 0 ? 'Merged, with the approval of the owner.' : 'Conditions met, reviewed, merged.');
+  for (const target of targets) start('deploy.yml', { target, pr: String(number) });
+  return 'Merged.';
+}
