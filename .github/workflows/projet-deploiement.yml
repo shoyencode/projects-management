@@ -33,3 +33,11 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
           CF_SEND_TELEMETRY: 'false'
+      - name: Tell the project when the deployment failed
+        if: failure()
+        run: >-
+          gh api "repos/$GITHUB_REPOSITORY/issues" -f title="Déploiement en $CIBLE en échec" -f 'labels[]=prêt'
+          -f body="Le travail est fusionné mais pas en ligne. Cause à chercher dans le journal : $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+        env:
+          CIBLE: ${{ inputs.cible }}
+          GH_TOKEN: ${{ github.token }}

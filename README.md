@@ -46,6 +46,8 @@ Le script te guide en 6 étapes et reprend là où tu t'es arrêté. `-Etat` mon
 3. Un changement sensible (connexion, données, argent, dépendances, règles des agents, plus de 400 lignes) attend ton bouton « Approve » dans GitHub. Une nouvelle version en production aussi.
 4. Pour un nouveau projet, tout attend d'abord ton accord. La fusion automatique s'active ensuite, dans `reglages.json`.
 
+**Limite à connaître.** Ces verrous arrêtent les erreurs et les raccourcis. Un agent décidé à tricher pourrait encore fabriquer un faux contrôle vert pour un changement ordinaire : GitHub ne permet pas de l'empêcher sur un compte personnel. Les fichiers sensibles, eux, exigent toujours ton « Approve ».
+
 ## Supprimer une application
 
 Ajoute toi-même l'étiquette `supprimer-application` sur la fiche du projet. L'usine sauvegarde la base dans les versions du repo, puis supprime l'application et la base.

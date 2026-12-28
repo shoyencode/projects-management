@@ -88,7 +88,10 @@ export function creer(env, { fetch = globalThis.fetch, executer = lancer, attend
           etat = await api('POST', `/d1/database/${uuid}/export`, { output_format: 'polling', current_bookmark: etat.at_bookmark });
         }
         const fichier = join(tmpdir(), `${name}.sql`);
-        await writeFile(fichier, await (await fetch(etat.result.signed_url)).text());
+        const export_ = await fetch(etat.result.signed_url);
+        const contenu = export_.ok ? await export_.text() : '';
+        if (!contenu.trim()) throw new Error(`Sauvegarde de ${name} impossible : fichier vide ou refusé (${export_.status}).`);
+        await writeFile(fichier, contenu);
         fichiers.push(fichier);
       }
       return fichiers;

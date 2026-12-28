@@ -68,7 +68,11 @@ export async function passer(numero, { github, relecteur, telecharger, reglages,
   const avisPrecedents = lireAvis(reviews);
   const robot = pr.user.login === 'dependabot[bot]';
   const { refus, sensible } = examiner({
-    fichiers: fichiers.map(({ filename, changes }) => ({ path: filename, lignes: changes })),
+    // A renamed file counts at both places: moving a test away changes it too.
+    fichiers: fichiers.flatMap(({ filename, previous_filename: ancien, changes }) => [
+      { path: filename, lignes: changes },
+      ...(ancien ? [{ path: ancien, lignes: 0 }] : []),
+    ]),
     description: pr.body ?? '',
     attenteAvant: JSON.parse(contenu('specs/en-attente.json', 'main') || '[]'),
     attenteApres: JSON.parse(contenu('specs/en-attente.json', sha) || '[]'),

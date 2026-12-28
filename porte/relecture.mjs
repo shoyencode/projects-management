@@ -1,7 +1,7 @@
 // Asks Claude to review a pull request. It can only read, and never sees any secret but its own sign-in.
 
 import { spawnSync } from 'node:child_process';
-import { mkdir, mkdtemp, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -46,6 +46,12 @@ export function lireReponse(stdout, stderr = '') {
   return { ...avis, verdict: avis.problemes.length > 0 ? 'a-corriger' : 'ok' };
 }
 
+/** A symbolic link in the reviewed code could lead the reviewer to the files of the runner. */
+export async function supprimerLiens(dossier) {
+  const entries = await readdir(dossier, { recursive: true, withFileTypes: true });
+  await Promise.all(entries.filter((entry) => entry.isSymbolicLink()).map((entry) => rm(join(entry.parentPath, entry.name))));
+}
+
 export async function relire({ archive, mission, description, diff }, { modele, effort, claudeCode }) {
   const dossier = await mkdtemp(join(tmpdir(), 'relecture-'));
   await mkdir(join(dossier, 'code'));
@@ -57,6 +63,7 @@ export async function relire({ archive, mission, description, diff }, { modele, 
   ]);
   const tar = spawnSync('tar', ['-xzf', 'code.tar.gz', '-C', 'code', '--strip-components=1'], { cwd: dossier, encoding: 'utf8' });
   if (tar.status !== 0) throw new Error(`Archive illisible : ${tar.stderr}`);
+  await supprimerLiens(join(dossier, 'code'));
 
   const { PATH, HOME, CLAUDE_CODE_OAUTH_TOKEN } = process.env;
   const { stdout, stderr, error } = spawnSync(
@@ -68,7 +75,8 @@ export async function relire({ archive, mission, description, diff }, { modele, 
       '--model', modele,
       '--effort', effort,
       '--tools', 'Read,Grep,Glob',
-      '--allowedTools', 'Read,Grep,Glob',
+      '--restricted', // File tools stay inside this folder,
+      '--permission-mode', 'dontAsk', // and whatever would need a permission is refused.
       '--setting-sources', 'user', // Ignores the settings, hooks and instructions of the code under review.
       '--strict-mcp-config',
       '--disable-slash-commands',

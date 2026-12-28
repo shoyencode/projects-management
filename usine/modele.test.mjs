@@ -14,6 +14,7 @@ test('renders every file of the template', async () => {
   for (const { path, content } of files.values()) assert.doesNotMatch(content, /(?<!\$)\{\{\w+\}\}/, path);
 
   assert.equal(JSON.parse(files.get('package.json').content).name, 'plantes');
+  assert.deepEqual(JSON.parse(files.get('projet.json').content), { nom: 'plantes', description: 'Suivi d’arrosage' });
   assert.equal(JSON.parse(files.get('package-lock.json').content).packages[''].name, 'plantes');
   assert.match(files.get('.github/workflows/porte.yml').content, /uses: someone\/projects-management\/\.github\/workflows\/projet-porte\.yml@stable/);
   assert.match(files.get('docs/PRODUCT.md').content, /Une page\./);

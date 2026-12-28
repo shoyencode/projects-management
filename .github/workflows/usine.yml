@@ -10,14 +10,14 @@ permissions:
   contents: read
   issues: write
 
-concurrency:
-  group: usine
-
 jobs:
   usine:
     if: >-
       contains(fromJSON('["nouveau-repo", "prêt", "actif", "pause", "clôturé", "supprimer-application"]'), github.event.label.name)
       && (github.actor == github.repository_owner || github.actor == vars.COMPTE_AGENTS)
+    # One queue per issue: a shared one would drop events when several projects change at once.
+    concurrency:
+      group: usine-${{ github.event.issue.number }}
     runs-on: ubuntu-slim
     timeout-minutes: 10
     environment:

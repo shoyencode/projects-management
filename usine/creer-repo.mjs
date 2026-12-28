@@ -54,19 +54,26 @@ export const REGLES = [
 
 /**
  * @param {object} outils   github: signed in as the owner, agents: as the agents' account, hebergeur: the host.
- * @param {object} demande  proprietaire, compteAgents, nom, description, grandesLignes, secrets, variables.
+ * @param {object} demande  proprietaire, compteAgents, nom, description, lienFiche, grandesLignes, secrets, variables.
  */
 export async function creerRepo({ github, agents, hebergeur }, demande) {
   const { proprietaire, compteAgents, nom } = demande;
   const repo = `${proprietaire}/${nom}`;
 
   const existant = github.chercher(`repos/${repo}`);
-  if (existant && !existant.topics?.includes(MARQUE)) throw new Error(`Le repo ${repo} existe déjà. Choisis un autre nom.`);
+  // The sheet is recorded in the very call that creates the repository. Only the owner can change it.
+  if (existant && existant.homepage !== demande.lienFiche) throw new Error(`Le repo ${repo} existe déjà. Choisis un autre nom.`);
   if (!existant) {
     await hebergeur.verifierNom(nom);
-    github.api('POST', 'user/repos', { name: nom, description: demande.description, private: true, auto_init: true });
-    github.api('PUT', `repos/${repo}/topics`, { names: [MARQUE] });
+    github.api('POST', 'user/repos', {
+      name: nom,
+      description: demande.description,
+      homepage: demande.lienFiche,
+      private: true,
+      auto_init: true,
+    });
   }
+  github.api('PUT', `repos/${repo}/topics`, { names: [MARQUE] });
 
   // The files go first: once the rules are on, nobody can write to main directly.
   if (!github.chercher(`repos/${repo}/contents/.github/workflows/porte.yml`)) await deposerModele(github, repo, demande);

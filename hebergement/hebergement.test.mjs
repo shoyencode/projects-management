@@ -11,12 +11,12 @@ const ENV = { CLOUDFLARE_API_TOKEN: 'jeton', CLOUDFLARE_ACCOUNT_ID: 'compte' };
 const PREFIXE = 'https://api.cloudflare.com/client/v4/accounts/compte';
 
 /** A fake Cloudflare account. */
-function compte({ scripts = [], bases = {}, sante = [200] } = {}) {
+function compte({ scripts = [], bases = {}, sante = [200], telechargement = { ok: true, status: 200, text: async () => 'CREATE TABLE a;' } } = {}) {
   const appels = [];
   const commandes = [];
   const fetch = async (url, { method = 'GET', body } = {}) => {
     if (url.endsWith('/api/sante')) return { ok: sante[0] === 200, status: sante.length > 1 ? sante.shift() : sante[0] };
-    if (url === 'https://export.example') return { text: async () => 'CREATE TABLE a;' };
+    if (url === 'https://export.example') return telechargement;
     const path = url.replace(PREFIXE, '');
     appels.push(`${method} ${path}`);
     const repondre = (result) => ({ json: async () => ({ success: true, result }) });
@@ -90,7 +90,14 @@ test('backs up and deletes the databases of this project only', async () => {
   assert.deepEqual(appels.filter((appel) => appel.startsWith('DELETE')), ['DELETE /workers/scripts/app?force=true', 'DELETE /d1/database/une']);
 });
 
+test('never takes a failed download for a backup', async () => {
+  for (const telechargement of [{ ok: false, status: 403, text: async () => 'denied' }, { ok: true, status: 200, text: async () => '' }]) {
+    await assert.rejects(compte({ bases: { 'app-db': 'une' }, telechargement }).hebergeur.sauvegarder('app'), /impossible/);
+  }
+});
+
 test('ships the commit of the approved version, once', () => {
+  assert.throws(() => commitDeVersion(() => '', '0.0.0'), /Aucune version approuvée/);
   const git = (tags) => (...args) => (args[0] === 'tag' ? tags : `commit de ${args[3]}`);
   assert.equal(commitDeVersion(git('v1.2.0'), '1.2.0'), null);
   assert.equal(commitDeVersion(git(''), '1.2.0'), 'commit de -S"version": "1.2.0"');

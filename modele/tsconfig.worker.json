@@ -6,5 +6,5 @@
     "types": [],
     "allowImportingTsExtensions": true
   },
-  "include": ["worker", "cloudflare.config.ts", ".cloudflare/types/index.d.ts"]
+  "include": ["worker", "projet.json", "cloudflare.config.ts", ".cloudflare/types/index.d.ts"]
 }

@@ -1,9 +1,10 @@
 import { defineConfig } from 'cf/config';
+import projet from './projet.json' with { type: 'json' };
 import * as entrypoint from './worker/index.ts' with { type: 'cf-worker' };
 
 // Three modes: "essai" on a computer and in CI, then "preprod" and "production", two separate applications online.
 export default defineConfig(({ mode }) => {
-  const name = mode === 'production' ? '{{nom}}' : '{{nom}}-preprod';
+  const name = mode === 'production' ? projet.nom : `${projet.nom}-preprod`;
   return {
     worker: {
       name,

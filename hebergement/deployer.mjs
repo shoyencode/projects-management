@@ -11,6 +11,7 @@ const SECRETS = ['CLOUDFLARE_API_TOKEN', 'GITHUB_TOKEN'];
 
 /** The commit that set this version, or null when it is already out. Whatever came later waits for the next version. */
 export function commitDeVersion(git, version) {
+  if (version === '0.0.0') throw new Error('Aucune version approuvée : le projet en est encore à 0.0.0.');
   if (git('tag', '--list', `v${version}`)) return null;
   return git('log', '-1', '--format=%H', `-S"version": "${version}"`, '--', 'package.json');
 }

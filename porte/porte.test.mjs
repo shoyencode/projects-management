@@ -17,7 +17,7 @@ async function essayer({ fichiers = ['src/App.tsx'], reviews = [], avis = AVIS, 
     ...routes,
     [`GET ${ICI}/pulls/7`]: { state: 'open', draft: false, title: 'feat: bouton', body: DESCRIPTION, user: { login: 'agents' }, head: { sha: 'abc' }, base: { ref: 'main', sha: 'base' }, ...pr },
     [`GET ${ICI}/commits/abc/check-runs.*`]: { check_runs: ci ? [{ conclusion: ci }] : [] },
-    [`GET ${ICI}/pulls/7/files.*`]: fichiers.map((filename) => ({ filename, changes: 5 })),
+    [`GET ${ICI}/pulls/7/files.*`]: fichiers.map((file) => ({ changes: 5, ...(typeof file === 'string' ? { filename: file } : file) })),
     [`GET ${ICI}/pulls/7/reviews.*`]: reviews,
     [`GET ${ICI}/contents/.github/CODEOWNERS.*`]: encoder('/package.json @owner\n/migrations/ @owner\n'),
     [`GET ${ICI}/issues/4`]: { title: 'Ajouter un bouton', body: 'Critère : un bouton.' },
@@ -83,6 +83,11 @@ test('stops at the fixed rules before asking Claude, and says it once per commit
   assert.match(essai.avis[0], /Règles non respectées/);
   const encore = await essayer({ pr: { body: 'Closes #4' }, reviews: [{ user: BOT, body: marque({ sha: 'abc', refus: true }) }] });
   assert.deepEqual([encore.statuts, encore.avis], [['failure'], []]);
+});
+
+test('sees a test that was moved away', async () => {
+  const essai = await essayer({ fichiers: [{ filename: 'src/ancien.ts', previous_filename: 'specs/accueil.spec.ts' }] });
+  assert.deepEqual([essai.statuts, essai.fusionnee], [['failure'], false]);
 });
 
 test('sends problems back, with their proof', async () => {

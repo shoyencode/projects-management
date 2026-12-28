@@ -52,6 +52,7 @@ export async function traiter(event, outils, contexte) {
     const { repo, preprod } = await creerRepo(outils, {
       ...contexte.creation,
       ...demande,
+      lienFiche: `https://github.com/${contexte.depot}/issues/${demande.fiche}`,
       grandesLignes: lireGrandesLignes(fiche.body ?? ''),
     });
     commenter(demande.fiche, `Repo du projet : https://github.com/${repo}\nPréproduction : ${preprod}\n\n<!-- usine: ${JSON.stringify({ repo })} -->`);

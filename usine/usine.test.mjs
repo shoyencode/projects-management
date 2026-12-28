@@ -92,13 +92,19 @@ test('never shows a secret in an answer', async () => {
 
 test('can run again on its own repository, without rewriting the files', async () => {
   const essai = outils({
-    github: { [`GET ${REPO}`]: { topics: ['equipe-agents'] }, [`GET ${REPO}/contents/.*`]: {}, [`GET ${REPO}/rulesets`]: [{ id: 5, name: 'Protéger main' }] },
+    github: { [`GET ${REPO}`]: { homepage: 'https://github.com/owner/usine/issues/4' }, [`GET ${REPO}/contents/.*`]: {}, [`GET ${REPO}/rulesets`]: [{ id: 5, name: 'Protéger main' }] },
   });
   await traiter(demande, essai, contexte);
   const actions = essai.github.actions();
   assert.ok(!actions.includes('POST user/repos'));
   assert.ok(!actions.includes(`PATCH ${REPO}/git/refs/heads/main`));
   assert.ok(actions.includes(`PUT ${REPO}/rulesets/5`));
+});
+
+test('refuses the name of another project', async () => {
+  const essai = outils({ github: { [`GET ${REPO}`]: { topics: ['equipe-agents'], homepage: 'https://github.com/owner/usine/issues/2' } } });
+  await assert.rejects(traiter(demande, essai, contexte), /existe déjà/);
+  assert.deepEqual(essai.github.actions(), []);
 });
 
 test('leaves the other repositories of the owner alone', async () => {
