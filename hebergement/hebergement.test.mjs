@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -98,9 +99,30 @@ test('never takes a failed download for a backup', async () => {
 
 test('ships the commit of the approved version, once', () => {
   assert.throws(() => commitDeVersion(() => '', '0.0.0'), /Aucune version approuvée/);
-  const git = (tags) => (...args) => (args[0] === 'tag' ? tags : `commit de ${args[3]}`);
-  assert.equal(commitDeVersion(git('v1.2.0'), '1.2.0'), null);
-  assert.equal(commitDeVersion(git(''), '1.2.0'), 'commit de -S"version": "1.2.0"');
+  assert.equal(commitDeVersion(() => 'v1.2.0', '1.2.0'), null);
+});
+
+test('ships what the gate merged, not the branch of the agent', async () => {
+  const dossier = await mkdtemp(join(tmpdir(), 'version-'));
+  const git = (...args) => execFileSync('git', ['-C', dossier, '-c', 'user.name=t', '-c', 'user.email=t@example.com', ...args], { encoding: 'utf8' }).trim();
+  const valider = async (fichier, contenu) => {
+    await writeFile(join(dossier, fichier), contenu);
+    git('add', '.');
+    git('commit', '--quiet', '-m', fichier);
+  };
+  const version = (numero) => valider('package.json', `{\n  "version": "${numero}"\n}\n`);
+  git('init', '--quiet', '-b', 'main');
+  await version('1.0.0');
+  git('switch', '--quiet', '-c', 'claude/version');
+  await version('1.1.0');
+  git('switch', '--quiet', 'main');
+  await valider('correctif.txt', 'fusionné pendant que la version attendait');
+  git('merge', '--quiet', '--no-ff', '-m', 'release', 'claude/version');
+  const fusion = git('rev-parse', 'HEAD');
+  await valider('suite.txt', 'pour la prochaine version');
+
+  assert.equal(commitDeVersion(git, '1.1.0'), fusion);
+  assert.match(git('ls-tree', '--name-only', fusion), /correctif\.txt/);
 });
 
 test('publishes the notes of one version', () => {

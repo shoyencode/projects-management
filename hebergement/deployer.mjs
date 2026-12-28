@@ -9,11 +9,14 @@ import { choisirHebergeur } from './index.mjs';
 
 const SECRETS = ['CLOUDFLARE_API_TOKEN', 'GITHUB_TOKEN'];
 
-/** The commit that set this version, or null when it is already out. Whatever came later waits for the next version. */
+/**
+ * The merge that brought this version into main, which is what the gate checked, or null when it is already out.
+ * The branch of the agent may lack what was merged while it waited. Whatever came later waits for the next version.
+ */
 export function commitDeVersion(git, version) {
   if (version === '0.0.0') throw new Error('Aucune version approuvée : le projet en est encore à 0.0.0.');
   if (git('tag', '--list', `v${version}`)) return null;
-  return git('log', '-1', '--format=%H', `-S"version": "${version}"`, '--', 'package.json');
+  return git('log', '-1', '--first-parent', '--format=%H', `-S"version": "${version}"`, '--', 'package.json');
 }
 
 export function notesDeVersion(changelog, version) {
