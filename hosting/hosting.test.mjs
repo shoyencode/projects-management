@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { create } from './cloudflare.mjs';
 import { versionCommit, versionNotes } from './deploy.mjs';
 import { chooseHost } from './index.mjs';
@@ -129,6 +130,47 @@ test('publishes the notes of one version', () => {
   const changelog = '# Versions\n\n## 1.2.0, January 3\n\n- A button.\n\n## 1.1.0\n\n- Before.\n';
   assert.equal(versionNotes(changelog, '1.2.0'), '- A button.');
   assert.equal(versionNotes(changelog, '9.9.9'), '');
+});
+
+test('releases a version to production without any copy of the database', async () => {
+  const folder = await mkdtemp(join(tmpdir(), 'release-'));
+  const project = join(folder, 'project');
+  const output = join(project, '.cloudflare/output/v1/workers/default');
+  await mkdir(output, { recursive: true });
+  await writeFile(join(output, 'worker.config.json'), JSON.stringify({ name: 'app', env: { DB: { type: 'd1', name: 'app-db' } } }));
+  await writeFile(join(project, 'package.json'), '{\n  "version": "1.0.0"\n}\n');
+  await writeFile(join(project, 'CHANGELOG.md'), '## 1.0.0\n\n- First.\n');
+  const git = (...args) => execFileSync('git', ['-C', project, '-c', 'user.name=t', '-c', 'user.email=t@example.com', ...args], { encoding: 'utf8' }).trim();
+  git('init', '--quiet', '-b', 'main');
+  git('add', 'package.json', 'CHANGELOG.md');
+  git('commit', '--quiet', '-m', 'release');
+
+  // Fake commands and a fake Cloudflare, which write down what they are asked.
+  for (const command of ['npm', 'npx', 'gh']) {
+    await writeFile(join(folder, command), `#!/bin/sh\nprintf '%s\\n' ${command} "$@" >> "$LOG"\n`, { mode: 0o755 });
+  }
+  await writeFile(join(folder, 'cloudflare.mjs'), `import { appendFileSync } from 'node:fs';
+    globalThis.fetch = async (url) => {
+      appendFileSync(process.env.LOG, url + '\\n');
+      if (url.endsWith('/export')) throw new Error('No export expected');
+      const result = url.endsWith('/subdomain') ? { subdomain: 'me' } : [{ name: 'app-db', uuid: 'known' }];
+      return { ok: true, json: async () => ({ success: true, result }) };
+    };`);
+  const log = join(folder, 'log');
+  const { status, stderr } = spawnSync(process.execPath, ['--import', pathToFileURL(join(folder, 'cloudflare.mjs')).href, fileURLToPath(new URL('deploy.mjs', import.meta.url))], {
+    cwd: project,
+    encoding: 'utf8',
+    env: { ...process.env, ...ENV, PATH: `${folder}:${process.env.PATH}`, LOG: log, TARGET: 'production', GITHUB_REPOSITORY: 'owner/app', GITHUB_TOKEN: 'token', GITHUB_OUTPUT: join(folder, 'output') },
+  });
+  assert.equal(status, 0, stderr);
+
+  const lines = (await readFile(log, 'utf8')).trim().split('\n');
+  assert.ok(lines.includes('migrations'), 'the database was used');
+  assert.ok(!lines.some((line) => line.endsWith('/export')), 'the database was not exported');
+  assert.deepEqual(lines.slice(lines.indexOf('gh')), [
+    ...['gh', 'release', 'create', 'v1.0.0', '--repo', 'owner/app', '--title', 'Version 1.0.0'],
+    ...['--notes', '- First.', '', 'https://app.me.workers.dev', '--target', git('rev-parse', 'HEAD')],
+  ]);
 });
 
 test('names an unknown host', () => {

@@ -64,6 +64,10 @@ An agent can neither get around this file nor make up a result: the gate reads t
 
 Add the label `delete-app` to the sheet of the project yourself. The factory backs up the database in the releases of the repository, then deletes the application and the database.
 
+## Getting data back
+
+A release to production keeps no copy of the database. Cloudflare can take it back to any minute of the last 7 days (free plan), but no further. Going back replaces the current data. The steps are in [the documentation of Cloudflare](https://developers.cloudflare.com/d1/reference/time-travel/).
+
 ## Who you talk to
 
 Only the Project « Gestion Projets ». The others ask it their questions, and it passes them on to you. Two actions are left elsewhere: the "Approve" button in GitHub, and creating empty Projects for the reserve.

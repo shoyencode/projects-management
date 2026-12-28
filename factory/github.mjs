@@ -34,7 +34,7 @@ export function connect(token) {
     secret: (repo, environment, name, value) => gh(['secret', 'set', name, '--repo', repo, '--env', environment], value),
     variable: (repo, name, value) => gh(['variable', 'set', name, '--repo', repo, '--body', value]),
     /** Creates a release. Without a commit, it only stores files and is not shown as the latest version. */
-    release: (repo, { tag, title, notes, files, commit }) =>
+    release: (repo, { tag, title, notes, files = [], commit }) =>
       gh([
         ...['release', 'create', tag, '--repo', repo, '--title', title, '--notes', notes],
         ...(commit ? ['--target', commit] : ['--latest=false']),
