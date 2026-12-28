@@ -7,7 +7,7 @@ const VALID = { commands: ['npm run check'], maxLines: 400, maxReviews: 3, autoM
 
 test('reads the conditions every new project starts with', async () => {
   const text = await readFile(new URL('../template/conditions.json', import.meta.url), 'utf8');
-  assert.equal(readConditions(text).autoMerge, false);
+  assert.equal(readConditions(text).autoMerge, true);
   assert.deepEqual(readConditions(JSON.stringify(VALID)), VALID);
 });
 

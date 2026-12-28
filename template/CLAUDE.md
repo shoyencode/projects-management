@@ -33,7 +33,7 @@ Stay under 400 lines per pull request, otherwise it waits for the owner's approv
 - `commands`: all of them must succeed on your code merged with `main`. The gate runs them itself;
 - `maxLines`: above it, the owner must approve;
 - `maxReviews`: number of reviews before the mission is blocked;
-- `autoMerge`: `false` as long as the owner wants to approve everything.
+- `autoMerge`: `true` when the gate merges an ordinary pull request on its own, `false` when the owner wants to approve everything.
 
 The gate always reads the version on `main`: changing it in your branch has no effect before the owner approves. Only the gate can write to `main`.
 

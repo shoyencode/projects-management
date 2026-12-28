@@ -42,7 +42,7 @@ export async function prepare(number, { github, repository, state, url }) {
     if (!readVerdicts(reviews).some((verdict) => verdict.sha === sha && verdict.refused)) post(`### Broken rules\n\n- ${refusals.join('\n- ')}`, { refused: true });
     return { result: setStatus('failure', `Broken rules: ${refusals.length}. See the pull request.`) };
   }
-  if (!conditions.autoMerge) sensitive.push('automatic merges are not on yet in this project');
+  if (!conditions.autoMerge) sensitive.push('automatic merges are off in this project');
 
   const paths = files.map(({ filename }) => filename);
   const targets = paths.some((path) => !/^(docs|specs|\.github|\.claude)\/|\.md$/.test(path)) ? ['staging'] : [];

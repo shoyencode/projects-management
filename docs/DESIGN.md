@@ -10,7 +10,7 @@ The owner approved the first plan on December 27, 2026. This document describes 
 - The tool improves itself, including its way of improving: full audit and watch every week, ideas of the owner at any time. Nothing changes without their agreement.
 - It works with Pro, Max or Ultra, and starts again on its own when the quota comes back.
 - No maximum pace. The owner sets it by starting, pausing, resuming or closing projects.
-- Only low-risk code changes merge without the owner.
+- Only low-risk code changes merge without the owner. In a new project, they do so from the first pull request (decided on December 28, 2026).
 - The agents have their own GitHub account, which can neither approve nor merge.
 
 ## Organization
@@ -83,7 +83,7 @@ These locks can change too, but only if the owner asks for it.
 
 ## What is left
 
-**5. Pilot.** The owner gives an idea to the coordinator. For the first 10 pull requests, the owner approves everything. *Automatic merges turn on if the owner agrees with the gate at least 9 times out of 10.*
+**5. Pilot.** The owner gives an idea to the coordinator. The first plan turned on automatic merges only after the owner had approved 10 pull requests and agreed with the gate at least 9 times out of 10. On December 28, 2026, the owner made them the default for new projects: this threshold no longer applies.
 
 **6. Continuous improvement.** Starts with the first missions of the pilot:
 - `improvement/audit-method.md`, measures collected by a script without AI, reference cases, and `improvement/JOURNAL.md`;

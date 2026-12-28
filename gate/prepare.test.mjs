@@ -64,7 +64,7 @@ test('sees a test that was moved away', async () => {
 });
 
 test('asks for the owner until automatic merges are on', async () => {
-  assert.match((await run({ conditions: { ...CONDITIONS, autoMerge: false } })).brief.sensitive[0], /not on yet/);
+  assert.match((await run({ conditions: { ...CONDITIONS, autoMerge: false } })).brief.sensitive[0], /are off/);
 });
 
 test('only deploys what changes the application, and ships a new version', async () => {
