@@ -33,7 +33,10 @@ const worker = (id) => ({
   // Scheduled tasks only. The other triggers take over an address or the messages of a queue, which can belong to another project.
   triggers: (value, path) => {
     if (!Array.isArray(value)) throw refusal(path, value);
-    for (const trigger of value) check(trigger, { type: (type) => type === 'scheduled', schedule: text }, path);
+    for (const trigger of value) {
+      if (trigger?.type !== 'scheduled') throw refusal(path, trigger);
+      check(trigger, { type: text, schedule: text }, path);
+    }
     return true;
   },
   limits: { cpuMs: number, subrequests: number },
