@@ -1,7 +1,7 @@
 // Last step of the gate, once it has checked the conditions itself: review by Claude, then the merge,
 // unless the owner must approve first.
 
-import { hasObjected, isApproved, pullRequest, readReviews } from './pr.mjs';
+import { hasObjected, isApproved, lastAnswer, pullRequest, readReviews } from './pr.mjs';
 
 function writeReview(answer, round, max) {
   if (answer.verdict === 'ok') return `### Review: nothing to fix\n\n${answer.summary}`;
@@ -51,7 +51,11 @@ export async function decide(brief, { github, reviewer, download, merge, setting
   if (hasObjected(reviews, owner)) sensitive.push('first make the changes they asked for');
   // Once sensitive, always sensitive: a later review may miss what an earlier one saw.
   sensitive.push(...new Set([...readVerdicts(reviews), verdict].map((found) => found.sensitive).filter(Boolean)));
-  if (sensitive.length > 0 && !isApproved(reviews, owner, sha)) return setStatus('pending', `Waiting for the approval of ${owner}: ${sensitive.join('; ')}`);
+  if (sensitive.length > 0 && !isApproved({ github, repository, reviews, owner, head: pr.head })) {
+    // GitHub may still show the pull request as approved: say why that is not enough.
+    const again = lastAnswer(reviews, owner)?.state === 'APPROVED' ? ' again, on the last commit' : '';
+    return setStatus('pending', `Waiting for the approval of ${owner}${again}: ${sensitive.join('; ')}`);
+  }
 
   // 3. Merge exactly what was checked. If main moved on meanwhile, check again on top of it.
   const mention = pr.body?.match(/^(?:closes|refs) #\d+/im)?.[0] ?? '';

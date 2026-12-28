@@ -9,7 +9,9 @@ const BOT = { login: 'github-actions[bot]' };
 const ANSWER = { verdict: 'ok', problems: [], sensitive: false, reason: '', summary: 'One more button.' };
 const PROBLEM = { file: 'src/a.ts', line: 3, problem: 'Crashes', proof: 'Empty list', fix: 'Check the length' };
 const REFUSAL = { ...ANSWER, verdict: 'fix', problems: [PROBLEM] };
-const APPROVAL = { user: { login: 'owner' }, state: 'APPROVED', commit_id: 'abc', body: '' };
+const APPROVAL = { user: { login: 'owner' }, state: 'APPROVED', commit_id: 'abc', submitted_at: '2026-12-28T20:56:31Z', body: '' };
+/** The run that GitHub starts for that approval. */
+const RUN = { event: 'pull_request_review', actor: { login: 'owner' }, head_sha: 'abc', head_branch: 'claude/button', created_at: '2026-12-28T20:56:33Z' };
 
 /** A verdict as the gate writes it, with any key, on any pull request. */
 function verdict(data, { key = 'secret', number = 7, sha = 'abc', user = BOT } = {}) {
@@ -18,14 +20,15 @@ function verdict(data, { key = 'secret', number = 7, sha = 'abc', user = BOT } =
   return { user, state: 'COMMENTED', body: github.calls[0].body.body };
 }
 
-async function run({ brief = {}, verification = 'success', reviews = [], during = [], answer = ANSWER, merged = true, head = 'abc' } = {}) {
+async function run({ brief = {}, verification = 'success', reviews = [], during = [], runs = [RUN], answer = ANSWER, merged = true, head = 'abc' } = {}) {
   let reviewed = 0;
   const github = fakeGitHub({
-    [`GET ${HERE}/pulls/7`]: { state: 'open', title: 'feat: button', body: 'Closes #4\n', head: { sha: head } },
+    [`GET ${HERE}/pulls/7`]: { state: 'open', title: 'feat: button', body: 'Closes #4\n', head: { sha: head, ref: 'claude/button' } },
     [`GET ${HERE}/pulls/7/reviews.*`]: (path) => {
       const page = Number(new URLSearchParams(path.split('?')[1]).get('page') ?? 1);
       return [...reviews, ...(reviewed > 0 ? during : [])].slice((page - 1) * 100, page * 100);
     },
+    [`GET ${HERE}/actions/runs\\?.*`]: { workflow_runs: runs },
     [`GET ${HERE}/issues/4`]: { title: 'Button', body: 'Criterion: a button.' },
   });
   const merges = [];
@@ -132,7 +135,7 @@ test('an objection of the owner holds an ordinary change until they approve this
   ]) {
     const held = await run({ reviews });
     assert.deepEqual([held.statuses, held.merges], [['pending'], []]);
-    assert.match(held.result, /Waiting for the approval of owner: first make the changes they asked for/);
+    assert.match(held.result, /Waiting for the approval of owner( again, on the last commit)?: first make the changes they asked for/);
   }
   assert.deepEqual((await run({ during: [objection] })).merges, []);
   assert.equal((await run({ reviews: [objection, APPROVAL] })).merges.length, 1);
@@ -165,6 +168,27 @@ test('only counts the approval of the owner, on this very commit, if it still ho
   ]) {
     assert.deepEqual((await run({ brief: { sensitive: ['x'] }, reviews })).merges, []);
   }
+});
+
+test('does not count an approval that GitHub moved to a later commit', async () => {
+  const brief = { sensitive: ['x'] };
+  for (const runs of [
+    [], // Deleted, or never started.
+    [{ ...RUN, head_sha: 'old' }], // The commit the owner really saw.
+    [{ ...RUN, created_at: '2026-12-28T22:05:00Z' }], // A later comment of the owner, on the new commit.
+    [{ ...RUN, created_at: '2026-12-28T20:56:30Z' }], // An earlier one.
+    [{ ...RUN, created_at: undefined }],
+    [{ ...RUN, actor: { login: 'agents' } }],
+    [{ ...RUN, event: 'workflow_dispatch' }],
+    [{ ...RUN, head_branch: 'claude/other' }],
+  ]) {
+    const held = await run({ brief, reviews: [APPROVAL], runs });
+    assert.deepEqual([held.statuses, held.merges], [['pending'], []], JSON.stringify(runs));
+    assert.match(held.result, /^Waiting for the approval of owner again, on the last commit: x$/);
+  }
+  const again = { ...APPROVAL, submitted_at: '2026-12-28T22:10:00Z' };
+  const runs = [{ ...RUN, created_at: '2026-12-28T22:10:02Z' }, { ...RUN, head_sha: 'old' }];
+  assert.equal((await run({ brief, reviews: [APPROVAL, again], runs })).merges.length, 1);
 });
 
 test('ignores a forged verdict, even one signed "github-actions"', async () => {
