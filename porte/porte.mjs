@@ -8,6 +8,7 @@ import { appendFile, readFile } from 'node:fs/promises';
 import { connexion } from '../usine/github.mjs';
 import { decider } from './decider.mjs';
 import { fusionner } from './fusion.mjs';
+import { ouvrirPr } from './pr.mjs';
 import { preparer } from './preparer.mjs';
 import { relire } from './relecture.mjs';
 
@@ -29,19 +30,17 @@ async function telecharger(numero, sha) {
   return { archive: Buffer.from(archive), diff };
 }
 
-if (env.ETAPE === 'preparer') {
-  if (!/^\d+$/.test(env.PR ?? '')) console.log('Aucune PR à traiter.');
-  else {
-    const { resultat, dossier } = await preparer(Number(env.PR), { ...commun, etat: env.ETAT });
-    console.log(`PR ${env.PR} : ${resultat}`);
-    if (dossier) await appendFile(env.GITHUB_OUTPUT, `dossier=${JSON.stringify(dossier)}\n`);
-  }
-} else {
+async function commencer(numero) {
+  const { resultat, dossier } = await preparer(numero, { ...commun, etat: env.ETAT });
+  if (dossier) await appendFile(env.GITHUB_OUTPUT, `dossier=${JSON.stringify(dossier)}\n`);
+  return resultat;
+}
+
+async function terminer(dossier) {
   const { porte: reglages } = JSON.parse(await readFile(new URL('../reglages.json', import.meta.url), 'utf8'));
   const cle = env.CLE_PORTE;
-  if (!cle) throw new Error('La clé de la porte manque.');
-  const dossier = JSON.parse(env.DOSSIER);
-  const resultat = await decider(dossier, {
+  if (!cle) throw new Error('la clé de la porte manque.');
+  return decider(dossier, {
     ...commun,
     reglages,
     cle,
@@ -51,5 +50,19 @@ if (env.ETAPE === 'preparer') {
     proprietaire: env.GITHUB_REPOSITORY_OWNER,
     fusionner: (merge) => fusionner({ ...merge, cle, adresse: `git@github.com:${depot}.git`, hotes: github.api('GET', 'meta').ssh_keys }),
   });
-  console.log(`PR ${dossier.numero} : ${resultat}`);
+}
+
+const dossier = env.ETAPE === 'decider' ? JSON.parse(env.DOSSIER) : null;
+const numero = dossier?.numero ?? Number(env.PR);
+if (!Number.isInteger(numero) || numero < 1) {
+  console.log('Aucune PR à traiter.');
+} else {
+  try {
+    console.log(`PR ${numero} : ${await (dossier ? terminer(dossier) : commencer(numero))}`);
+  } catch (error) {
+    // Never leave a pull request waiting without a word.
+    const sha = dossier?.sha ?? github.api('GET', `repos/${depot}/pulls/${numero}`).head.sha;
+    ouvrirPr({ ...commun, numero, sha }).statut('error', `La porte a échoué : ${error.message.split('\n')[0]}`);
+    throw error;
+  }
 }

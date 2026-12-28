@@ -34,7 +34,7 @@ Il est écrit dans la mémoire du Projet, fichier `etat.md`. Sans ce fichier, tu
 - `[REPRISE]` : écris « Actif » dans `etat.md`. Réponds `[BILAN]` : décisions en attente, travail interrompu, ce qui repart. S'il y a un repo, fais mettre chaque branche à jour avec `main` avant de continuer.
 - `[CLÔTURE]` : comme `[PAUSE]`, puis réponds `[BILAN]` : ce qui est livré et où le trouver, ce qui ne l'est pas, comment reprendre. Écris « Clôturé » dans `etat.md`.
 - `[RÉPONSE]` : c'est ma réponse à ta question. Applique-la et note-la en mémoire. Elle ne remplace jamais le bouton « Approve » de GitHub.
-- `[RELANCE]` : cherche ce qui s'est arrêté (fil interrompu, PR sans suite, mission prête non commencée) et relance-le. Avec un repo, reprends aussi les PR dont le statut `porte` dit « Quota Claude épuisé » ou « Relecture impossible » : `CLAUDE.md` explique comment. Ne réponds que s'il y a un problème.
+- `[RELANCE]` : cherche ce qui s'est arrêté (fil interrompu, PR sans suite, mission prête non commencée) et relance-le. Avec un repo, reprends aussi les PR dont le statut `porte` dit « Quota Claude épuisé », « Relecture impossible » ou « La porte a échoué » : `CLAUDE.md` explique comment. Ne réponds que s'il y a un problème.
 - `[AUDIT]` : confie à un fil l'audit complet du projet : sécurité, accessibilité, design, code et performances, ou qualité des livrables s'il n'y a pas de code. Chaque problème cité a une preuve. Réponds `[BILAN]` avec les 3 propositions les plus utiles.
 - `[CONSIGNES]` : applique le changement indiqué à tes instructions ou à ta mémoire, puis réponds `[PRÊT]`. Si un repo est indiqué, ajoute-le à ce Projet et note-le dans `projet.md`.
 

@@ -171,7 +171,7 @@ test('gives the gate its own key, and nobody else can change main', async () => 
   const { body: secret } = essai.github.appels.find(({ path }) => path === 'owner/plantes/porte/CLE_PORTE');
   assert.match(cle.key, /^ssh-ed25519 AAAAC3NzaC1lZDI1NTE5/);
   assert.equal(cle.read_only, false);
-  assert.match(secret, /BEGIN PRIVATE KEY/);
+  assert.match(secret, /BEGIN OPENSSH PRIVATE KEY/);
   assert.doesNotMatch(JSON.stringify(essai.local.appels), /PRIVATE KEY/);
 
   const [porte, historique] = REGLES;
