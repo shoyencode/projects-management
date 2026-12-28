@@ -1,7 +1,7 @@
 // Last step of the gate, once it has checked the conditions itself: review by Claude, then the merge,
 // unless the owner must approve first.
 
-import { isApproved, pullRequest } from './pr.mjs';
+import { hasObjected, isApproved, pullRequest, readReviews } from './pr.mjs';
 
 function writeReview(answer, round, max) {
   if (answer.verdict === 'ok') return `### Review: nothing to fix\n\n${answer.summary}`;
@@ -21,8 +21,7 @@ export async function decide(brief, { github, reviewer, download, merge, setting
   if (verification !== 'success') return setStatus('failure', 'Conditions not met. See the check "verify" of the pull request.');
 
   // 1. Review by Claude, once per commit.
-  const reviews = github.api('GET', `${here}/pulls/${number}/reviews?per_page=100`);
-  const earlier = readVerdicts(reviews);
+  const earlier = readVerdicts(readReviews(github, repository, number));
   let verdict = earlier.find((found) => found.sha === sha && found.verdict);
   if (!verdict) {
     const round = earlier.filter((found) => found.verdict === 'fix').length + 1;
@@ -47,8 +46,11 @@ export async function decide(brief, { github, reviewer, download, merge, setting
   }
   if (verdict.verdict !== 'ok') return setStatus('failure', `To fix: ${verdict.points} point(s). See the pull request.`);
 
-  // 2. The owner's approval, when it is needed.
-  if (verdict.sensitive) sensitive.push(verdict.sensitive);
+  // 2. The owner's approval, when it is needed. Read again: they may have answered during the review.
+  const reviews = readReviews(github, repository, number);
+  if (hasObjected(reviews, owner)) sensitive.push(`${owner} asked for changes`);
+  // Once sensitive, always sensitive: a later review may miss what an earlier one saw.
+  sensitive.push(...new Set([...earlier, verdict].map((found) => found.sensitive).filter(Boolean)));
   if (sensitive.length > 0 && !isApproved(reviews, owner, sha)) return setStatus('pending', `Waiting for the approval of ${owner}: ${sensitive.join('; ')}`);
 
   // 3. Merge exactly what was checked. If main moved on meanwhile, check again on top of it.

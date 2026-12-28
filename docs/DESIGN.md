@@ -54,7 +54,7 @@ For code, "Approve" is the only agreement that counts: it comes from the owner's
 
 1. **Factory.** The label `new-repo` on an issue creates a private repository from `template/`, with its rules, its labels, its environments, its hosting and the invitation of the agents. The labels of a project sheet apply its state.
 2. **Missions.** Tests first, in their own pull request, listed in `specs/pending.json` as long as they fail. Then the code, which cannot touch those tests.
-3. **Gate.** Always read from `main`. Fixed rules, then the commands of `conditions.json` run by the gate itself without any secret, then a review by Claude that can only read, 3 rounds at most.
+3. **Gate.** Always read from `main`. Fixed rules, then the commands of `conditions.json` run by the gate itself without any secret, then a review by Claude that can only read, 3 rounds at most. A pull request once found sensitive, or on which the owner asked for changes, waits for their "Approve" on its last commit.
 4. **Merge.** With a key that only the gate holds. A rule refuses every other way to write to `main`, even for the owner.
 5. **Deployment.** Staging at every merge, production when a version is approved. The result is announced in the pull request, then by the coordinator.
 
