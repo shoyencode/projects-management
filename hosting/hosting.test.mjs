@@ -205,6 +205,7 @@ test('accepts the settings that only concern the application itself', async () =
     compatibilityFlags: ['nodejs_compat'],
     assets: { notFoundHandling: 'single-page-application', runWorkerFirst: ['/api/*'] },
     observability: { enabled: true, logs: { enabled: true, invocationLogs: false } },
+    triggers: [{ type: 'scheduled', schedule: '17 3 * * *' }],
     env: { DB: { type: 'd1', name: 'app-db' }, CODE: { type: 'secret' }, HOST: { type: 'text', value: 'a' }, LIST: { type: 'json', value: { a: [1] } } },
     manifest: { type: 'partial', mainModule: 'index.js', modules: { 'chunks/a.js': { type: 'esm' } } },
   };
@@ -215,6 +216,9 @@ test('refuses a build made for another target, or that points outside of its fol
   await assert.rejects(readBuild(await buildOf({ name: 'app' }, 'staging'), 'app', 'production'), /config\.buildContext\.mode/);
   await assert.rejects(readBuild(await buildOf({ name: 'app', env: { DB: { type: 'd1' } } }), 'app', 'production'), /worker\.env\.DB/);
   await assert.rejects(readBuild(await buildOf({ name: 'app', env: { constructor: { type: 'constructor' } } }), 'app', 'production'), /worker\.env\.constructor/);
+  for (const triggers of [[{ type: 'email', addresses: ['a@example.com'] }], [{ schedule: '* * * * *', worker: 'shop' }], { type: 'scheduled' }]) {
+    await assert.rejects(readBuild(await buildOf({ name: 'app', triggers }), 'app', 'production'), /worker\.triggers/);
+  }
   const build = await buildOf({ name: 'app' });
   await symlink('/proc/self/environ', join(build, 'workers/default/bundle/index.js'));
   await assert.rejects(readBuild(build, 'app', 'production'), /index\.js/);

@@ -30,6 +30,12 @@ const worker = (id) => ({
   compatibilityDate: text,
   compatibilityFlags: texts,
   assets: { htmlHandling: text, notFoundHandling: text, basePath: text, runWorkerFirst: (value) => flag(value) || texts(value) },
+  // Scheduled tasks only. The other triggers take over an address or the messages of a queue, which can belong to another project.
+  triggers: (value, path) => {
+    if (!Array.isArray(value)) throw refusal(path, value);
+    for (const trigger of value) check(trigger, { type: (type) => type === 'scheduled', schedule: text }, path);
+    return true;
+  },
   limits: { cpuMs: number, subrequests: number },
   observability: { enabled: flag, headSamplingRate: number, redactQueryString: flag, issues: { enabled: flag }, logs: { ...samples, invocationLogs: flag }, traces: samples },
   env: (value, path) => {
