@@ -132,11 +132,13 @@ test('an objection of the owner holds an ordinary change until they approve this
   ]) {
     const held = await run({ reviews });
     assert.deepEqual([held.statuses, held.merges], [['pending'], []]);
-    assert.match(held.result, /Waiting for the approval of owner: owner asked for changes/);
+    assert.match(held.result, /Waiting for the approval of owner: first make the changes they asked for/);
   }
   assert.deepEqual((await run({ during: [objection] })).merges, []);
   assert.equal((await run({ reviews: [objection, APPROVAL] })).merges.length, 1);
-  assert.equal((await run({ reviews: [{ ...objection, user: { login: 'agents' } }] })).merges.length, 1);
+  for (const harmless of [{ ...objection, user: { login: 'agents' } }, { ...objection, state: 'COMMENTED' }]) {
+    assert.equal((await run({ reviews: [harmless] })).merges.length, 1);
+  }
 });
 
 test('a change once found sensitive waits for the owner, whatever the next reviews say', async () => {
@@ -147,6 +149,8 @@ test('a change once found sensitive waits for the owner, whatever the next revie
     assert.match(held.result, /Waiting for the approval of owner: sign-in$/);
     assert.equal((await run({ reviews: [...reviews, APPROVAL] })).merges.length, 1);
   }
+  const during = [verdict({ verdict: 'ok', sensitive: 'sign-in' }, { sha: 'old' })];
+  assert.deepEqual((await run({ during })).merges, []);
   const forged = verdict({ verdict: 'ok', sensitive: 'x' }, { sha: 'old', key: 'another key' });
   assert.equal((await run({ reviews: [forged] })).merges.length, 1);
 });
