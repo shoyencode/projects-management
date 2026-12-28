@@ -35,6 +35,12 @@ export function create(env, { fetch = globalThis.fetch, execute = run, wait = pa
   const applications = (name) => ['staging', 'production'].map((target) => application(name, target));
   const database = async (name) => (await api('GET', `/d1/database?name=${encodeURIComponent(name)}`)).find((found) => found.name === name);
 
+  /** Names of the secrets entered in the dashboard. Their values cannot be read. */
+  async function secretsOf(id) {
+    const online = (await api('GET', '/workers/scripts')).some((script) => script.id === id);
+    return online ? (await api('GET', `/workers/scripts/${id}/secrets`)).map((secret) => secret.name) : [];
+  }
+
   /** Databases of a project, named as in its cloudflare.config.ts. */
   const databasesOf = async (name) => (await Promise.all(applications(name).map((id) => database(`${id}-db`)))).filter(Boolean);
 
@@ -58,6 +64,10 @@ export function create(env, { fetch = globalThis.fetch, execute = run, wait = pa
       const config = JSON.parse(await readFile(OUTPUT, 'utf8'));
       if (config.name !== application(name, target)) throw new Error(`cloudflare.config.ts builds "${config.name}" instead of "${application(name, target)}".`);
 
+      // Before anything changes online: a value of the code would delete the secret of the same name, for good.
+      const lost = (await secretsOf(config.name)).filter((secret) => config.env?.[secret] && config.env[secret].type !== 'secret');
+      if (lost.length > 0) throw new Error(`cloudflare.config.ts would replace a secret of the dashboard: ${lost.join(', ')}. Rename it in the code, or delete the secret.`);
+
       // The database comes before the code that needs it.
       for (const [binding, value] of Object.entries(config.env ?? {})) {
         if (value.type !== 'd1') continue;
@@ -66,7 +76,8 @@ export function create(env, { fetch = globalThis.fetch, execute = run, wait = pa
         execute(['cf', 'd1', 'migrations', 'apply', uuid], credentials);
       }
       await writeFile(OUTPUT, JSON.stringify(config));
-      execute(['cf', 'deploy', '--prebuilt', '--no-provision'], credentials);
+      // Entering a secret in the dashboard makes `cf` refuse any setting that differs. With --force the code wins, and secrets are kept.
+      execute(['cf', 'deploy', '--prebuilt', '--no-provision', '--force'], credentials);
 
       const url = await address(name, target);
       for (let attempt = 1; ; attempt += 1) {
