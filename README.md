@@ -7,9 +7,9 @@ Une équipe d'agents Claude Code qui fait avancer tes projets en continu, dans l
 | Étape | État |
 |---|---|
 | 1. Préparation : consignes des Projets, veille, installation guidée | Fait |
-| 2. Installation unique | **À toi** |
-| 3. Essai des liaisons entre les Projets, GitHub et Claude | À venir |
-| 4. Usine, porte de fusion et hébergement, nécessaires aux projets avec du code | À venir |
+| 2. Installation unique | Fait |
+| 3. Essai des liaisons entre les Projets, GitHub et Claude | Fait |
+| 4. Usine, porte de fusion et hébergement, nécessaires aux projets avec du code | En cours |
 | 5. Projet pilote | À venir |
 | 6. Audit et amélioration chaque semaine | À venir |
 

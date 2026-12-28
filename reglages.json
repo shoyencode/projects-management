@@ -7,7 +7,7 @@
         "type": "flux",
         "url": "https://code.claude.com/docs/en/changelog/rss.xml",
         "max": 10,
-        "extrait": 1500
+        "extrait": 6000
       },
       {
         "nom": "Claude, articles",

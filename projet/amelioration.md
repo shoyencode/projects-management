@@ -78,4 +78,5 @@ Un script collecte les sources chaque lundi, dans la branche `donnees`, fichier 
 - Approuver ou fusionner une PR, pousser sur `main`, déplacer une étiquette de version.
 - Affaiblir une protection pour faire passer un travail.
 - Dire que je suis d'accord alors que je ne l'ai pas écrit.
+- Te servir de mon navigateur ou de mon ordinateur, même si un outil te le permet.
 - Écrire un mot de passe ou un jeton dans un message, une issue ou un fichier.
