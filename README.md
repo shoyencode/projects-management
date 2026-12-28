@@ -58,6 +58,10 @@ Un agent ne peut ni contourner ce fichier ni inventer un résultat : la porte li
 
 Ajoute toi-même l'étiquette `supprimer-application` sur la fiche du projet. L'usine sauvegarde la base dans les versions du repo, puis supprime l'application et la base.
 
+## À qui tu parles
+
+Seulement au Projet « Gestion Projets ». Les autres lui posent leurs questions, et il te les transmet. Il te reste deux gestes ailleurs : le bouton « Approve » dans GitHub, et la création de Projets vides pour la réserve.
+
 ## Tout arrêter tout de suite
 
 Dans chaque Projet Claude concerné : réglages, puis « Avancé », puis « Pause ». Pour repartir, « Reprendre » au même endroit, puis dis-le au coordinateur.
