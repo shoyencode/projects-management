@@ -1,0 +1,33 @@
+name: porte
+
+# Always runs the version of this file that is on main: a branch cannot change its own gate.
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened, ready_for_review, edited]
+  workflow_run:
+    workflows: [accord]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: Numéro de la PR à reprendre
+        required: true
+
+permissions:
+  actions: write
+  contents: read
+  issues: write
+  pull-requests: write
+  statuses: write
+
+concurrency:
+  group: porte-${{ github.event.pull_request.number || inputs.pr || github.event.workflow_run.pull_requests[0].number }}
+  cancel-in-progress: ${{ github.event.action == 'synchronize' }}
+
+jobs:
+  porte:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    uses: {{proprietaire}}/projects-management/.github/workflows/projet-porte.yml@stable
+    with:
+      pr: ${{ format('{0}', github.event.pull_request.number || inputs.pr || github.event.workflow_run.pull_requests[0].number) }}
+    secrets: inherit

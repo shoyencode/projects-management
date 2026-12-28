@@ -1,0 +1,26 @@
+name: deploiement
+run-name: Déploiement en ${{ inputs.cible }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      cible:
+        description: Où déployer
+        type: choice
+        options: [preprod, production]
+        default: preprod
+
+permissions:
+  contents: write
+  issues: write
+  pull-requests: read
+
+concurrency:
+  group: deploiement-${{ inputs.cible }}
+
+jobs:
+  deploiement:
+    uses: {{proprietaire}}/projects-management/.github/workflows/projet-deploiement.yml@stable
+    with:
+      cible: ${{ inputs.cible }}
+    secrets: inherit

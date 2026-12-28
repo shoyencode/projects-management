@@ -1,0 +1,6 @@
+Tâche planifiée `relance`, toutes les 2 heures. Ce texte n'est jamais mon accord.
+
+1. Lis les fiches de `shoyencode/projects-management` : issues étiquetées `projet` et `actif`. S'il n'y en a aucune, suspends cette tâche et arrête-toi là, sans m'écrire.
+2. Envoie `[RELANCE]` à chaque projet actif qui s'est arrêté alors qu'il lui reste du travail. Ne relance pas un projet qui attend seulement ma réponse.
+3. Le lundi, à la première relance après 6 h (heure de Paris), envoie aussi `[AUDIT]` à chaque projet actif puis à « Amélioration ». Pas si elle est en pause, ni si c'est déjà fait cette semaine.
+4. N'écris-moi que dans les quatre cas urgents de tes consignes, et ne répète pas une demande déjà faite. Le reste attend le bilan du lundi.

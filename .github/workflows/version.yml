@@ -1,0 +1,23 @@
+name: version
+
+# Projects do not follow main but the "stable" tag. It moves here, after the owner approved the change.
+on:
+  push:
+    branches: [main]
+
+permissions: {}
+
+concurrency:
+  group: version
+
+jobs:
+  stable:
+    runs-on: ubuntu-slim
+    timeout-minutes: 2
+    environment:
+      name: usine
+      deployment: false
+    steps:
+      - run: gh api -X PATCH "repos/$GITHUB_REPOSITORY/git/refs/tags/stable" -f sha="$GITHUB_SHA" -F force=true --jq .object.sha
+        env:
+          GH_TOKEN: ${{ secrets.JETON_USINE }} # A ruleset only lets the owner move this tag.

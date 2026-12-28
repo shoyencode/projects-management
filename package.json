@@ -6,7 +6,7 @@
     "node": ">=22"
   },
   "scripts": {
-    "test": "node --test",
+    "test": "node --test \"**/*.test.mjs\"",
     "veille": "node veille/collecter.mjs"
   }
 }

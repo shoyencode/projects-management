@@ -1,4 +1,10 @@
 {
+  "hebergeur": "cloudflare",
+  "porte": {
+    "modele": "opus",
+    "effort": "medium",
+    "claudeCode": "2.1.358"
+  },
   "veille": {
     "jours": 8,
     "sources": [

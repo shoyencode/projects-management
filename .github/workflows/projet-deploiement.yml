@@ -1,0 +1,43 @@
+name: projet-deploiement
+
+# Shared by the repositories of all projects.
+on:
+  workflow_call:
+    inputs:
+      cible:
+        type: string
+        required: true
+
+jobs:
+  deploiement:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: ${{ inputs.cible }}
+      url: ${{ steps.deployer.outputs.url }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: ${{ inputs.cible == 'production' && '0' || '1' }}
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - id: deployer
+        uses: shoyencode/projects-management/hebergement@stable
+        env:
+          CIBLE: ${{ inputs.cible }}
+          GITHUB_TOKEN: ${{ github.token }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          CF_SEND_TELEMETRY: 'false'
+      - name: Tell the project when the deployment failed
+        if: failure()
+        run: >-
+          gh api "repos/$GITHUB_REPOSITORY/issues" -f title="Déploiement en $CIBLE en échec" -f 'labels[]=prêt'
+          -f body="Le travail est fusionné mais pas en ligne. Cause à chercher dans le journal : $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+        env:
+          CIBLE: ${{ inputs.cible }}
+          GH_TOKEN: ${{ github.token }}

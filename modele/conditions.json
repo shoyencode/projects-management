@@ -1,0 +1,6 @@
+{
+  "commandes": ["npm ci --no-audit --no-fund", "npm run check"],
+  "lignesMax": 400,
+  "relecturesMax": 3,
+  "fusionAuto": false
+}

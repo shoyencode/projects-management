@@ -33,10 +33,30 @@ Le script te guide en 6 étapes et reprend là où tu t'es arrêté. `-Etat` mon
 | « Démarre X » | Un Projet de la réserve prend le relais et les agents commencent |
 | « Mets X en pause » | Les agents enregistrent leur travail et s'arrêtent |
 | « Redémarre X » | Il fait le point, puis les agents reprennent |
-| « Clôture X » | Bilan final. Rien n'est supprimé |
+| « Clôture X » | Bilan final, sauvegarde de la base, repo en lecture seule. Rien n'est supprimé |
+| « X a besoin de code » | Le projet reçoit un repo, avec ses protections et son hébergement |
 | « Mets tout en pause » | Tous les projets s'arrêtent, amélioration comprise |
 | « Où en sont mes projets ? » | Un tableau : état, travail en cours, ce qui attend ta réponse |
 | Une idée pour améliorer cet outil | Il l'étudie et revient avec une recommandation |
+
+## Ce qui se passe pour le code
+
+1. Chaque travail arrive dans une PR. La porte applique ses règles, vérifie elle-même les conditions de réussite du projet, puis Claude relit.
+2. Un changement ordinaire fusionne seul et part en préproduction.
+3. Un changement sensible (connexion, données, argent, dépendances, règles des agents, plus de 400 lignes) attend ton bouton « Approve » dans GitHub. Une nouvelle version en production aussi.
+4. Pour un nouveau projet, tout attend d'abord ton accord. Tu demandes la fusion automatique quand tu es prêt.
+
+## Les conditions de réussite
+
+Chaque repo a un fichier `conditions.json` : les commandes qui doivent réussir, le nombre de lignes avant de te demander, et si la fusion est automatique. Pour en ajouter une, demande-la au coordinateur, par exemple « exige que la page d'accueil de X se charge en moins de 2 secondes ». Le changement attend ton « Approve ».
+
+Un agent ne peut ni contourner ce fichier ni inventer un résultat : la porte lit la version de `main`, lance les commandes elle-même, et possède seule la clé qui permet de modifier `main`.
+
+**Limite à connaître.** Un agent peut encore écrire du mauvais code ou un test qui ne prouve rien. Il ne peut plus le cacher : tout passe par la relecture de Claude, qui peut se tromper.
+
+## Supprimer une application
+
+Ajoute toi-même l'étiquette `supprimer-application` sur la fiche du projet. L'usine sauvegarde la base dans les versions du repo, puis supprime l'application et la base.
 
 ## Tout arrêter tout de suite
 

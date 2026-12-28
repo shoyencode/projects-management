@@ -1,0 +1,14 @@
+name: hebergement
+description: Puts a project online. To run from its folder, with CIBLE set to preprod or production.
+
+outputs:
+  url:
+    description: Public address of the application
+    value: ${{ steps.deployer.outputs.url }}
+
+runs:
+  using: composite
+  steps:
+    - id: deployer
+      shell: bash
+      run: node "$GITHUB_ACTION_PATH/deployer.mjs"

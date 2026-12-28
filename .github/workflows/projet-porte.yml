@@ -1,0 +1,80 @@
+name: projet-porte
+
+# The merge gate, shared by the repositories of all projects. It only trusts what it checks itself:
+# everything here runs from main, whatever the branches of a project contain.
+on:
+  workflow_call:
+    inputs:
+      pr:
+        type: string
+        required: true
+
+jobs:
+  preparer: # Fixed rules. Nothing from the pull request is run.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-slim
+    timeout-minutes: 3
+    outputs:
+      dossier: ${{ steps.porte.outputs.dossier }}
+    steps:
+      - id: porte
+        uses: shoyencode/projects-management/porte@stable
+        env:
+          ETAPE: preparer
+          PR: ${{ inputs.pr }}
+          ETAT: ${{ vars.ETAT }}
+          GITHUB_TOKEN: ${{ github.token }}
+
+  verifier: # Runs the code of the pull request: no secret, read-only access, no cache to poison.
+    needs: preparer
+    if: needs.preparer.outputs.dossier
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    cache-mode: none
+    env:
+      CHROME_PATH: /usr/bin/google-chrome # Already on the runner, as in Claude Code cloud sessions.
+      CF_SEND_TELEMETRY: 'false'
+      COMMANDES: ${{ toJSON(fromJSON(needs.preparer.outputs.dossier).commandes) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ fromJSON(needs.preparer.outputs.dossier).base }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Merge the pull request, as main would be
+        run: git -c user.name=porte -c user.email=porte@users.noreply.github.com merge --no-ff -m essai "$SHA"
+        env:
+          SHA: ${{ fromJSON(needs.preparer.outputs.dossier).sha }}
+      - name: Look for secrets
+        run: docker run --rm -v "$PWD:/repo" ghcr.io/gitleaks/gitleaks:v8.30.1 dir /repo --no-banner --redact
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - name: Conditions
+        run: |
+          jq -r '.[]' <<< "$COMMANDES" | while IFS= read -r commande; do
+            echo "::group::$commande"
+            bash -eo pipefail -c "$commande" < /dev/null
+            echo "::endgroup::"
+          done
+
+  decider: # Review by Claude, then the merge, with the only key that can change main.
+    needs: [preparer, verifier]
+    if: always() && needs.preparer.outputs.dossier
+    runs-on: ubuntu-slim
+    timeout-minutes: 14
+    environment:
+      name: porte
+      deployment: false
+    steps:
+      - uses: shoyencode/projects-management/porte@stable
+        env:
+          ETAPE: decider
+          DOSSIER: ${{ needs.preparer.outputs.dossier }}
+          VERIFICATION: ${{ needs.verifier.result }}
+          GITHUB_TOKEN: ${{ github.token }}
+          CLE_PORTE: ${{ secrets.CLE_PORTE }}
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
