@@ -56,13 +56,14 @@ export function hasObjected(reviews, owner) {
  * Whether the owner approved this very commit. The review alone cannot tell: after a plain merge of main, GitHub
  * rewrites its `commit_id` to the new commit. The run that the approval started keeps the commit the owner saw,
  * and nobody can edit it. Without that run (deleted, late, never started), the approval does not count.
+ * Nor does an approval given before the target changed: the owner saw the difference with another branch.
  */
-export function isApproved({ github, repository, reviews, owner, head }) {
+export function isApproved({ github, repository, number, reviews, owner, head }) {
   const last = lastAnswer(reviews, owner);
   if (last?.state !== 'APPROVED' || last.commit_id !== head.sha) return false;
   const query = `event=pull_request_review&actor=${owner}&head_sha=${head.sha}&per_page=100`;
   const { workflow_runs: runs } = github.api('GET', `repos/${repository}/actions/runs?${query}`);
-  return runs.some((run) => {
+  const seen = runs.some((run) => {
     // Another review of the owner, a mere comment included, starts a run too: only the one of this approval counts.
     const delay = Date.parse(run.created_at) - Date.parse(last.submitted_at);
     return (
@@ -70,6 +71,22 @@ export function isApproved({ github, repository, reviews, owner, head }) {
       run.head_sha === head.sha && run.head_branch === head.ref && delay >= 0 && delay <= RUN_DELAY
     );
   });
+  return seen && keptTarget({ github, repository, number, since: last.submitted_at });
+}
+
+/** Whether the pull request aims at main, and did all along since that moment. */
+function keptTarget({ github, repository, number, since }) {
+  // Read after the reviews: if the target was another one at that moment, its return to main is in the history below.
+  if (github.api('GET', `repos/${repository}/pulls/${number}`).base?.ref !== 'main') return false;
+  // Two histories of GitHub: its documentation does not say clearly that both hold these events.
+  for (const history of ['events', 'timeline']) {
+    for (let page = 1, events; page === 1 || events.length > 0; page += 1) {
+      events = github.api('GET', `repos/${repository}/issues/${number}/${history}?per_page=100&page=${page}`);
+      // base_ref_changed, automatic_base_change_succeeded… In doubt about the date, the approval does not count.
+      if (events.some(({ event, created_at: at }) => event?.includes('base') && !(Date.parse(at) < Date.parse(since)))) return false;
+    }
+  }
+  return true;
 }
 
 /** What the owner last answered. Their plain comments decide nothing. */

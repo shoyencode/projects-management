@@ -51,9 +51,9 @@ export async function decide(brief, { github, reviewer, download, merge, setting
   if (hasObjected(reviews, owner)) sensitive.push('first make the changes they asked for');
   // Once sensitive, always sensitive: a later review may miss what an earlier one saw.
   sensitive.push(...new Set([...readVerdicts(reviews), verdict].map((found) => found.sensitive).filter(Boolean)));
-  if (sensitive.length > 0 && !isApproved({ github, repository, reviews, owner, head: pr.head })) {
+  if (sensitive.length > 0 && !isApproved({ github, repository, number, reviews, owner, head: pr.head })) {
     // GitHub may still show the pull request as approved: say why that is not enough.
-    const again = lastAnswer(reviews, owner)?.state === 'APPROVED' ? ' again, on the last commit' : '';
+    const again = lastAnswer(reviews, owner)?.state === 'APPROVED' ? ' again, on its last commit and target' : '';
     return setStatus('pending', `Waiting for the approval of ${owner}${again}: ${sensitive.join('; ')}`);
   }
 
