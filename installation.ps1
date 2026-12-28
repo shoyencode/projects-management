@@ -107,11 +107,13 @@ function Install-AgentsAccount {
   if ($rules -notcontains 'pull_request') { throw "La branche main n'est pas protégée. Dis-le-moi dans la conversation Claude Code." }
 
   Write-Line "Les agents auront leur propre compte GitHub : ils ne pourront ni approuver ni fusionner à ta place."
+  Write-Line "GitHub ne permet pas de le créer depuis ton compte : c'est une inscription normale, faite à part."
   Write-Line 'Ouvre une fenêtre de navigation privée et garde-la pendant toute cette étape.'
   Write-Host ''
   Set-Clipboard -Value 'https://github.com/signup'
   Write-Line "1. L'adresse d'inscription est copiée : colle-la dans la fenêtre privée et crée le compte."
-  Write-Line '   Il lui faut une autre adresse e-mail et un autre mot de passe que les tiens.'
+  Write-Line '   Donne-lui un autre mot de passe, et une autre adresse dans une vraie messagerie, comme Proton Mail.'
+  Write-Line "   Pas d'adresse jetable ni de service d'alias : GitHub peut bloquer le compte sans prévenir."
   $null = Wait-Enter
   Set-Clipboard -Value 'https://github.com/settings/security'
   Write-Line '2. Adresse suivante copiée : active la double authentification et garde les codes de secours.'
@@ -131,8 +133,15 @@ function Install-AgentsAccount {
   }
   $login = $user.Body.login
 
+  # GitHub can hide a new account from everyone else without telling its owner: its work would stay invisible.
+  try { $null = Invoke-Gh api "users/$login" --jq .login }
+  catch {
+    Write-Problem $_.Exception.Message
+    throw "Ton compte ne voit pas le compte $login. GitHub l'a peut-être bloqué : demande une vérification sur https://support.github.com/contact"
+  }
+
   # GitHub returns an invitation, or nothing when the account already has access.
-  $invitation = Invoke-Gh api --method PUT "repos/$Repo/collaborators/$login" -f permission=push --jq .id
+  $invitation = Invoke-Gh api --method PUT "repos/$Repo/collaborators/$login" --jq .id
   if ($invitation) {
     $answer = Invoke-Api "$GitHubApi/user/repository_invitations/$invitation" $token 'Patch'
     if ($answer.Status -ne 204) { throw "Le compte $login n'a pas pu accepter l'invitation (réponse $($answer.Status))." }
@@ -156,13 +165,14 @@ function Connect-ClaudeToGitHub {
   Write-Line "   Si elle est déjà installée, vérifie seulement ce choix."
   $null = Wait-Enter
   Start-Process 'https://github.com'
-  Write-Line "2. Dans GitHub, clique sur ta photo, change de compte, puis ajoute $login. Reste sur ce compte."
+  Write-Line "2. Dans GitHub, clique sur ta photo, puis sur « Add account », et connecte-toi avec $login."
   $null = Wait-Enter
   Start-Process 'https://claude.ai/customize/connectors'
-  Write-Line "3. Dans Claude, déconnecte GitHub, puis reconnecte-le. GitHub doit te demander l'accord de $login."
+  Write-Line "3. Dans Claude, trouve GitHub dans la liste. Avec « Plus d'actions », déconnecte-le, puis reconnecte-le."
+  Write-Line "   Quand GitHub demande quel compte utiliser, choisis $login."
   Write-Line '   Désormais, tes sessions cloud ne voient que les repos privés où ce compte est invité.'
   $null = Wait-Enter
-  Write-Line "4. Dans GitHub, reviens sur ton compte $Owner, au même endroit."
+  Write-Line "4. Dans GitHub, clique sur ta photo, puis sur « Switch account », et reviens sur $Owner."
   $null = Wait-Enter
 }
 
@@ -173,7 +183,8 @@ function Save-FactoryToken {
     ForEach-Object { "$_=write" }
   Start-Process ('https://github.com/settings/personal-access-tokens/new?name=Usine&description=Cree+et+configure+les+repos&expires_in=366&' +
     ($rights -join '&') + '&vulnerability_alerts=read&plan=read')
-  Write-Line "La page est déjà remplie. Choisis seulement « All repositories », puis crée le jeton."
+  Write-Line "Si GitHub demande quel compte utiliser, choisis $Owner. La page est déjà remplie :"
+  Write-Line "choisis seulement « All repositories », puis crée le jeton."
   Write-Line "C'est le jeton le plus sensible : il sert à créer et configurer tes repos."
 
   $privateRepos = 'user/repos?affiliation=owner&visibility=private&per_page=100'
@@ -204,7 +215,6 @@ function Save-ClaudeToken {
   if (-not (Get-Command claude -ErrorAction SilentlyContinue)) { throw "La commande « claude » est introuvable. Dis-le-moi dans la conversation Claude Code." }
   Write-Line 'Une page de Claude va s''ouvrir : autorise, puis copie le jeton affiché ici, qui commence par « sk-ant-oat ».'
   Write-Line "Il sert aux relectures automatiques, sur le quota de ton plan. Il est valable un an."
-  $null = Wait-Enter 'Entrée pour ouvrir la page'
   & claude setup-token
   while ($true) {
     $token = Read-Token '^sk-ant-oat\d\d-[\w-]{60,}$'
