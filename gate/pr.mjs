@@ -36,6 +36,20 @@ export function pullRequest({ github, repository, number, sha, url, key }) {
   };
 }
 
+/** Every review, oldest first: missing the last ones would mean missing the owner's. */
+export function readReviews(github, repository, number) {
+  const reviews = [];
+  for (let page = 1; page === 1 || reviews.length === (page - 1) * 100; page += 1) {
+    reviews.push(...github.api('GET', `repos/${repository}/pulls/${number}/reviews?per_page=100&page=${page}`));
+  }
+  return reviews;
+}
+
+/** A dismissed review counts too: agents can dismiss the reviews of the owner. */
+export function hasObjected(reviews, owner) {
+  return reviews.some((review) => review.user?.login === owner && ['CHANGES_REQUESTED', 'DISMISSED'].includes(review.state));
+}
+
 export function isApproved(reviews, owner, sha) {
   const last = reviews.filter((review) => review.user?.login === owner && review.state !== 'COMMENTED').at(-1);
   return last?.state === 'APPROVED' && last.commit_id === sha;

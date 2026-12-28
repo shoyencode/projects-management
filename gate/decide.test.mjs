@@ -18,14 +18,17 @@ function verdict(data, { key = 'secret', number = 7, sha = 'abc', user = BOT } =
   return { user, state: 'COMMENTED', body: github.calls[0].body.body };
 }
 
-async function run({ brief = {}, verification = 'success', reviews = [], answer = ANSWER, merged = true, head = 'abc' } = {}) {
+async function run({ brief = {}, verification = 'success', reviews = [], during = [], answer = ANSWER, merged = true, head = 'abc' } = {}) {
+  let reviewed = 0;
   const github = fakeGitHub({
     [`GET ${HERE}/pulls/7`]: { state: 'open', title: 'feat: button', body: 'Closes #4\n', head: { sha: head } },
-    [`GET ${HERE}/pulls/7/reviews.*`]: reviews,
+    [`GET ${HERE}/pulls/7/reviews.*`]: (path) => {
+      const page = Number(new URLSearchParams(path.split('?')[1]).get('page') ?? 1);
+      return [...reviews, ...(reviewed > 0 ? during : [])].slice((page - 1) * 100, page * 100);
+    },
     [`GET ${HERE}/issues/4`]: { title: 'Button', body: 'Criterion: a button.' },
   });
   const merges = [];
-  let reviewed = 0;
   const result = await decide(
     { number: 7, sha: 'abc', base: 'base', maxReviews: 3, sensitive: [], targets: ['staging'], ...brief },
     {
@@ -116,6 +119,40 @@ test('waits for the owner on a sensitive change, then merges without a second re
 
 test('asks for the owner when the reviewer finds the change sensitive', async () => {
   assert.match((await run({ answer: { ...ANSWER, sensitive: true, reason: 'reads email addresses' } })).result, /email addresses/);
+});
+
+test('an objection of the owner holds an ordinary change until they approve this very commit', async () => {
+  const objection = { ...APPROVAL, state: 'CHANGES_REQUESTED' };
+  for (const reviews of [
+    [objection],
+    [{ ...objection, commit_id: 'old' }], // A new commit does not answer for the owner.
+    [{ ...objection, state: 'DISMISSED' }], // Nor does an agent who dismisses the review.
+    [objection, { ...APPROVAL, commit_id: 'old' }],
+    [...Array(100).fill({ user: BOT, state: 'COMMENTED', body: '' }), objection], // On the second page.
+  ]) {
+    const held = await run({ reviews });
+    assert.deepEqual([held.statuses, held.merges], [['pending'], []]);
+    assert.match(held.result, /Waiting for the approval of owner: first make the changes they asked for/);
+  }
+  assert.deepEqual((await run({ during: [objection] })).merges, []);
+  assert.equal((await run({ reviews: [objection, APPROVAL] })).merges.length, 1);
+  for (const harmless of [{ ...objection, user: { login: 'agents' } }, { ...objection, state: 'COMMENTED' }]) {
+    assert.equal((await run({ reviews: [harmless] })).merges.length, 1);
+  }
+});
+
+test('a change once found sensitive waits for the owner, whatever the next reviews say', async () => {
+  for (const found of ['ok', 'fix']) {
+    const reviews = [verdict({ verdict: found, sensitive: 'sign-in' }, { sha: 'old' }), verdict({ verdict: 'fix', sensitive: '' }, { sha: 'newer' })];
+    const held = await run({ reviews });
+    assert.deepEqual([held.reviewed, held.statuses, held.merges], [1, ['pending'], []]);
+    assert.match(held.result, /Waiting for the approval of owner: sign-in$/);
+    assert.equal((await run({ reviews: [...reviews, APPROVAL] })).merges.length, 1);
+  }
+  const during = [verdict({ verdict: 'ok', sensitive: 'sign-in' }, { sha: 'old' })];
+  assert.deepEqual((await run({ during })).merges, []);
+  const forged = verdict({ verdict: 'ok', sensitive: 'x' }, { sha: 'old', key: 'another key' });
+  assert.equal((await run({ reviews: [forged] })).merges.length, 1);
 });
 
 test('only counts the approval of the owner, on this very commit, if it still holds', async () => {
