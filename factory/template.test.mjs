@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
+import { readConditions } from '../gate/conditions.mjs';
 import { fill, readTemplate } from './template.mjs';
 
 const VALUES = { name: 'plants', description: 'Know when each plant’s water is due', owner: 'someone', outline: 'A single page.' };
@@ -29,6 +30,14 @@ test('the owner must approve the files that hold the rules', async () => {
   for (const path of ['/.github/', '/conditions.json', '/scripts/', '/migrations/', '/CLAUDE.md', '/CHANGELOG.md', '/package.json', '/specs/support.ts']) {
     assert.match(owned, new RegExp(`^${path.replace(/[.*]/g, '\\$&')} @someone$`, 'm'));
   }
+});
+
+test('a new project merges its ordinary pull requests on its own, within the limits', async () => {
+  const files = await readTemplate(VALUES);
+  const { commands, maxLines, autoMerge } = readConditions(files.find((file) => file.path === 'conditions.json').content);
+  assert.equal(autoMerge, true);
+  assert.equal(maxLines, 400);
+  assert.ok(commands.includes('npm run check'));
 });
 
 test('the workflows of a project call files that exist here, under the right names', async () => {
