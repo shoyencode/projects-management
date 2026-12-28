@@ -1,18 +1,23 @@
 // Cloudflare Workers for the application, D1 for its database. Both have a free plan.
 
 import { spawnSync } from 'node:child_process';
-import { readFile, writeFile } from 'node:fs/promises';
+import { cp, mkdtemp, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { readBuild } from './cloudflare-build.mjs';
 
 const API = 'https://api.cloudflare.com/client/v4';
-const OUTPUT = '.cloudflare/output/v1/workers/default/worker.config.json';
+const OUTPUT = '.cloudflare/output/v1';
+const TOOL = fileURLToPath(new URL('node_modules/.bin/cf', import.meta.url));
 
 const pause = (seconds) => new Promise((resolve) => setTimeout(resolve, seconds * 1000));
 
-function run(command, env) {
-  const { status } = spawnSync('npx', command, { stdio: 'inherit', env: { ...process.env, ...env } });
-  if (status !== 0) throw new Error(`Failed: npx ${command.join(' ')}`);
+/** With the credentials, only the tool's own version of `cf` runs, never the one of a project. */
+function run(command, credentials, folder) {
+  const [file, ...args] = credentials ? [TOOL, ...command.slice(1)] : ['npx', ...command];
+  const { status, error } = spawnSync(file, args, { stdio: 'inherit', cwd: folder, env: { ...process.env, ...credentials } });
+  if (error || status !== 0) throw new Error(`Failed: ${command.join(' ')}${error ? ` (${error.message})` : ''}`);
 }
 
 export function create(env, { fetch = globalThis.fetch, execute = run, wait = pause } = {}) {
@@ -59,10 +64,18 @@ export function create(env, { fetch = globalThis.fetch, execute = run, wait = pa
       if (taken.length > 0) throw new Error(`An application named "${taken[0]}" is already online. Choose another name.`);
     },
 
-    async deploy(name, target) {
-      execute(['cf', 'build', '--mode', target]); // Runs the code of the project, so without any secret.
-      const config = JSON.parse(await readFile(OUTPUT, 'utf8'));
-      if (config.name !== application(name, target)) throw new Error(`cloudflare.config.ts builds "${config.name}" instead of "${application(name, target)}".`);
+    /** Runs the code of the project, so never beside a secret. */
+    async build(target) {
+      execute(['cf', 'build', '--mode', target]);
+      return OUTPUT;
+    },
+
+    async deploy(name, target, { build, migrations }) {
+      const config = await readBuild(build, application(name, target), target);
+      // `cf` runs the cloudflare.config.ts of the current folder, with the token: work in a folder that only holds the build.
+      const folder = await mkdtemp(join(tmpdir(), 'deploy-'));
+      const output = join(folder, OUTPUT);
+      await cp(build, output, { recursive: true });
 
       // Before anything changes online: a value of the code would delete the secret of the same name, for good.
       const lost = (await secretsOf(config.name)).filter((secret) => config.env?.[secret] && config.env[secret].type !== 'secret');
@@ -73,11 +86,11 @@ export function create(env, { fetch = globalThis.fetch, execute = run, wait = pa
         if (value.type !== 'd1') continue;
         const { uuid } = (await database(value.name)) ?? (await api('POST', '/d1/database', { name: value.name, primary_location_hint: 'weur' }));
         config.env[binding] = { type: 'd1', id: uuid };
-        execute(['cf', 'd1', 'migrations', 'apply', uuid], credentials);
+        execute(['cf', 'd1', 'migrations', 'apply', uuid, '--dir', migrations], credentials, folder);
       }
-      await writeFile(OUTPUT, JSON.stringify(config));
+      await writeFile(join(output, 'workers/default/worker.config.json'), JSON.stringify(config));
       // Entering a secret in the dashboard makes `cf` refuse any setting that differs. With --force the code wins, and secrets are kept.
-      execute(['cf', 'deploy', '--prebuilt', '--no-provision', '--force'], credentials);
+      execute(['cf', 'deploy', '--prebuilt', '--no-provision', '--force'], credentials, folder);
 
       const url = await address(name, target);
       for (let attempt = 1; ; attempt += 1) {

@@ -87,3 +87,7 @@ Claude cannot create a Project itself: it takes one from a reserve of empty Proj
 ## Replacing an expired token
 
 The factory token and the Claude token last one year. To replace them: `.\setup.ps1 -Step 3`.
+
+Step 3 only changes the copy of the factory. Each project keeps the old value until the factory gives it the new one: on its `new-repo` request, already closed, remove the label `new-repo`, then add it back. The factory also renews the key of the merge gate, sets the project to active and puts the staging online again.
+
+For the Cloudflare token, in this order: step 3, the label on the request of every project online, a successful deployment to staging, then delete the old token in Cloudflare.

@@ -12,13 +12,13 @@ on:
         required: false
 
 jobs:
-  deploy:
+  build: # Runs the code of the project: no secret, read-only access, no cache to poison.
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    environment:
-      name: ${{ inputs.target }}
-      url: ${{ steps.deploy.outputs.url }}
+    permissions:
+      contents: read
+    cache-mode: none
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -27,17 +27,71 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
-          cache: npm
-      - id: deploy
+          package-manager-cache: false
+      - id: build
         uses: shoyencode/projects-management/hosting@stable
         env:
+          STEP: build
           TARGET: ${{ inputs.target }}
+          CF_SEND_TELEMETRY: 'false'
+      - if: steps.build.outputs.folder
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: build
+          path: ${{ steps.build.outputs.folder }}
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 1
+
+  deploy: # Holds the secrets, so nothing of the project runs here. Its files are only read, and its build is checked first.
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+    cache-mode: none
+    environment:
+      name: ${{ inputs.target }}
+      url: ${{ steps.deploy.outputs.url }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: project
+          persist-credentials: false
+          fetch-depth: ${{ inputs.target == 'production' && '0' || '1' }}
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - id: prepare
+        uses: shoyencode/projects-management/hosting@stable
+        env:
+          STEP: prepare
+          TARGET: ${{ inputs.target }}
+          PROJECT: project
+      - if: steps.prepare.outputs.commit
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: build
+          path: ${{ runner.temp }}/build
+      - id: deploy
+        if: steps.prepare.outputs.commit
+        uses: shoyencode/projects-management/hosting@stable
+        env:
+          STEP: deploy
+          TARGET: ${{ inputs.target }}
+          PROJECT: project
+          BUILD: ${{ runner.temp }}/build
+          COMMIT: ${{ steps.prepare.outputs.commit }}
+          VERSION: ${{ steps.prepare.outputs.version }}
           GITHUB_TOKEN: ${{ github.token }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
           CF_SEND_TELEMETRY: 'false'
       - name: Announce the result on the pull request
-        if: success() && inputs.pr && steps.deploy.outputs.url
+        if: inputs.pr && steps.deploy.outputs.url
         run: |
           case "$TARGET" in
             production) message="Version $VERSION in production: $URL" ;;
@@ -48,10 +102,19 @@ jobs:
           TARGET: ${{ inputs.target }}
           PR: ${{ inputs.pr }}
           URL: ${{ steps.deploy.outputs.url }}
-          VERSION: ${{ steps.deploy.outputs.version }}
+          VERSION: ${{ steps.prepare.outputs.version }}
           GH_TOKEN: ${{ github.token }}
+
+  report: # A failed build skips the deployment: its own job tells about both.
+    needs: [build, deploy]
+    if: failure()
+    runs-on: ubuntu-slim
+    timeout-minutes: 3
+    permissions:
+      issues: write
+      pull-requests: write
+    steps:
       - name: Tell the project when the deployment failed
-        if: failure()
         run: |
           log="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
           gh api "repos/$GITHUB_REPOSITORY/issues" -f title="Deployment to $TARGET failed" -f 'labels[]=ready' --silent \

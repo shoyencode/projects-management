@@ -1,17 +1,23 @@
 name: hosting
-description: Puts a project online. To run from its folder, with TARGET set to staging or production.
+description: One step of putting a project online, chosen with STEP (build, prepare or deploy). TARGET is staging or production.
 
 outputs:
+  folder:
+    description: Folder that holds the result of the build, empty when there is nothing to ship
+    value: ${{ steps.hosting.outputs.folder }}
+  commit:
+    description: Commit to ship, empty when there is nothing to ship
+    value: ${{ steps.hosting.outputs.commit }}
+  version:
+    description: Version to put in production, empty in staging
+    value: ${{ steps.hosting.outputs.version }}
   url:
     description: Public address of the application
-    value: ${{ steps.deploy.outputs.url }}
-  version:
-    description: Version put in production, empty in staging
-    value: ${{ steps.deploy.outputs.version }}
+    value: ${{ steps.hosting.outputs.url }}
 
 runs:
   using: composite
   steps:
-    - id: deploy
+    - id: hosting
       shell: bash
       run: node "$GITHUB_ACTION_PATH/deploy.mjs"
