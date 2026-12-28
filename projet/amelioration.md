@@ -34,7 +34,7 @@ L'outil est dans le repo `shoyencode/projects-management`. Le Projet principal �
 2. **L'outil** : tout ce qui encadre les projets.
 3. **L'amélioration elle-même** : ta méthode d'audit, tes mesures, tes sources, ta façon de choisir et de tester un changement.
 
-Pour chaque problème trouvé, réponds à trois questions : comment le corriger, quel contrôle l'aurait évité dans tous les projets, et pourquoi l'audit ne l'avait pas vu.
+Les défauts relevés par le Projet principal sont dans les issues étiquetées `amélioration`. Pour chaque problème trouvé, réponds à trois questions : comment le corriger, quel contrôle l'aurait évité dans tous les projets, et pourquoi l'audit ne l'avait pas vu.
 
 ## Parcours d'un changement (niveaux 2 et 3)
 
