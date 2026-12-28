@@ -66,9 +66,10 @@ test('the main Project knows every message it can receive', () => {
   assert.deepEqual(sorted(new Set(sent)), sorted(tags(line(principal, 'Tu reçois'))));
 });
 
-test('no text uses a tag that nobody declares', () => {
+test('no text uses a tag that nobody declares', async () => {
   const declared = new Set(['Tu envoies à un Projet dédié', 'Tu envoies à « Amélioration »', 'Tu reçois'].flatMap((start) => [...tags(line(principal, start))]));
-  for (const [name, text] of Object.entries(files)) {
+  const [relance, bilan] = await Promise.all(['relance.md', 'bilan.md'].map(read));
+  for (const [name, text] of Object.entries({ ...files, relance, bilan })) {
     assert.deepEqual([...tags(text)].filter((tag) => !declared.has(tag)), [], name);
   }
 });

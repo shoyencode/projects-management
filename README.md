@@ -33,10 +33,22 @@ Le script te guide en 6 étapes et reprend là où tu t'es arrêté. `-Etat` mon
 | « Démarre X » | Un Projet de la réserve prend le relais et les agents commencent |
 | « Mets X en pause » | Les agents enregistrent leur travail et s'arrêtent |
 | « Redémarre X » | Il fait le point, puis les agents reprennent |
-| « Clôture X » | Bilan final. Rien n'est supprimé |
+| « Clôture X » | Bilan final, sauvegarde de la base, repo en lecture seule. Rien n'est supprimé |
+| « X a besoin de code » | Le projet reçoit un repo, avec ses protections et son hébergement |
 | « Mets tout en pause » | Tous les projets s'arrêtent, amélioration comprise |
 | « Où en sont mes projets ? » | Un tableau : état, travail en cours, ce qui attend ta réponse |
 | Une idée pour améliorer cet outil | Il l'étudie et revient avec une recommandation |
+
+## Ce qui se passe pour le code
+
+1. Chaque travail arrive dans une PR. La CI la vérifie, puis la porte applique ses règles et Claude la relit.
+2. Un changement ordinaire fusionne seul et part en préproduction.
+3. Un changement sensible (connexion, données, argent, dépendances, règles des agents, plus de 400 lignes) attend ton bouton « Approve » dans GitHub. Une nouvelle version en production aussi.
+4. Pour un nouveau projet, tout attend d'abord ton accord. La fusion automatique s'active ensuite, dans `reglages.json`.
+
+## Supprimer une application
+
+Ajoute toi-même l'étiquette `supprimer-application` sur la fiche du projet. L'usine sauvegarde la base dans les versions du repo, puis supprime l'application et la base.
 
 ## Tout arrêter tout de suite
 
