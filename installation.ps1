@@ -312,14 +312,14 @@ function New-ClaudeProjects {
   Write-Line 'Attends que les 4 Projets aient répondu « Prêt ».'
   $null = Wait-Enter "Entrée quand c'est le cas"
   Set-Clipboard -Value (Get-SetupMessage 'principal.md')
-  Write-Line "Dernier message copié : ouvre ton Projet « Projects Management », colle-le et envoie-le."
+  Write-Line "Dernier message copié : ouvre ton Projet principal, « Gestion Projets », colle-le et envoie-le."
   Write-Line "Il va écrire aux 4 autres. Réponds « Toujours autoriser » à chaque demande."
   $null = Wait-Enter
 }
 
 function Disable-Connectors {
   Write-Line 'Sans ce réglage, tous les agents reçoivent tes connecteurs (Gmail, Drive, Agenda, Shopify…), même en écriture.'
-  Write-Line 'Dans « Projects Management », ouvre le fil « Connecteurs ».'
+  Write-Line 'Dans « Gestion Projets », ouvre le fil « Connecteurs ».'
   Write-Line 'Clique sur le « + » à côté de la zone de message, puis sur « Connecteurs », et désactive-les tous.'
   Write-Line 'Tes nouvelles discussions Claude démarreront aussi sans eux. Tu les réactives au même endroit, au cas par cas.'
   $null = Wait-Enter
