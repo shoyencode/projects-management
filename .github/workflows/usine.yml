@@ -1,0 +1,38 @@
+name: usine
+
+# Creates the repository of a project, and applies the state of a project to its repository.
+# Both start from a label on an issue: "nouveau-repo" on a request, or a state on a project sheet.
+on:
+  issues:
+    types: [labeled]
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: usine
+
+jobs:
+  usine:
+    if: >-
+      contains(fromJSON('["nouveau-repo", "prêt", "actif", "pause", "clôturé", "supprimer-application"]'), github.event.label.name)
+      && (github.actor == github.repository_owner || github.actor == vars.COMPTE_AGENTS)
+    runs-on: ubuntu-slim
+    timeout-minutes: 10
+    environment:
+      name: usine
+      deployment: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: node usine/usine.mjs
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          JETON_USINE: ${{ secrets.JETON_USINE }}
+          JETON_AGENTS: ${{ secrets.JETON_AGENTS }}
+          COMPTE_AGENTS: ${{ vars.COMPTE_AGENTS }}
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}

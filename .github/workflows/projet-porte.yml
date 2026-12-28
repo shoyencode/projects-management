@@ -1,0 +1,26 @@
+name: projet-porte
+
+# Shared by the repositories of all projects. Always runs the version of the gate that the owner approved.
+on:
+  workflow_call:
+    inputs:
+      pr:
+        type: string
+        required: false
+
+jobs:
+  porte:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-slim
+    timeout-minutes: 14
+    environment:
+      name: porte
+      deployment: false
+    concurrency:
+      group: porte-${{ inputs.pr || github.event.workflow_run.head_branch }}
+    steps:
+      - uses: shoyencode/projects-management/porte@stable
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          ETAT: ${{ vars.ETAT }}

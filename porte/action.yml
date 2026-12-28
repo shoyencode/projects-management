@@ -1,0 +1,8 @@
+name: porte
+description: Merge gate of a project. Fixed rules, then a read-only review by Claude, then the merge.
+
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: node "$GITHUB_ACTION_PATH/porte.mjs"

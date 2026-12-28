@@ -1,0 +1,26 @@
+name: porte
+
+on:
+  workflow_run:
+    workflows: [ci, accord]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: Numéro de la PR à reprendre
+        required: true
+
+permissions:
+  actions: write
+  contents: write
+  issues: write
+  pull-requests: write
+  statuses: write
+
+jobs:
+  porte:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    uses: {{proprietaire}}/projects-management/.github/workflows/projet-porte.yml@stable
+    with:
+      pr: ${{ inputs.pr }}
+    secrets: inherit
