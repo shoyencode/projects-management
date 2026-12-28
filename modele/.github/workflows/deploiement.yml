@@ -9,11 +9,14 @@ on:
         type: choice
         options: [preprod, production]
         default: preprod
+      pr:
+        description: PR où annoncer le résultat
+        required: false
 
 permissions:
   contents: write
   issues: write
-  pull-requests: read
+  pull-requests: write
 
 concurrency:
   group: deploiement-${{ inputs.cible }}
@@ -23,4 +26,5 @@ jobs:
     uses: {{proprietaire}}/projects-management/.github/workflows/projet-deploiement.yml@stable
     with:
       cible: ${{ inputs.cible }}
+      pr: ${{ inputs.pr }}
     secrets: inherit

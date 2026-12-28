@@ -55,7 +55,7 @@ async function essayer({ dossier = {}, verification = 'success', reviews = [], a
     statuts: envois('statuses/abc').map(({ state }) => state),
     avis: envois('pulls/7/reviews').map(({ body }) => body),
     etiquettes: envois('issues/7/labels').flatMap(({ labels }) => labels),
-    deploiements: envois('actions/workflows/deploiement.yml/dispatches').map(({ inputs }) => inputs.cible),
+    deploiements: envois('actions/workflows/deploiement.yml/dispatches').map(({ inputs }) => `${inputs.cible} ${inputs.pr}`),
     reprises: envois('actions/workflows/porte.yml/dispatches').map(({ inputs }) => inputs.pr),
   };
 }
@@ -63,7 +63,7 @@ async function essayer({ dossier = {}, verification = 'success', reviews = [], a
 test('merges exactly what was checked, then deploys', async () => {
   const essai = await essayer();
   assert.deepEqual(essai.fusions, [{ base: 'base', sha: 'abc', message: 'feat: bouton (#7)\n\nCloses #4' }]);
-  assert.deepEqual([essai.statuts, essai.deploiements], [['success'], ['preprod']]);
+  assert.deepEqual([essai.statuts, essai.deploiements], [['success'], ['preprod 7']]);
   assert.match(essai.avis[0], /Un bouton de plus\./);
 });
 

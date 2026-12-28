@@ -7,6 +7,9 @@ on:
       cible:
         type: string
         required: true
+      pr:
+        type: string
+        required: false
 
 jobs:
   deploiement:
@@ -33,11 +36,30 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
           CF_SEND_TELEMETRY: 'false'
-      - name: Tell the project when the deployment failed
-        if: failure()
-        run: >-
-          gh api "repos/$GITHUB_REPOSITORY/issues" -f title="Déploiement en $CIBLE en échec" -f 'labels[]=prêt'
-          -f body="Le travail est fusionné mais pas en ligne. Cause à chercher dans le journal : $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+      - name: Announce the result on the pull request
+        if: success() && inputs.pr && steps.deployer.outputs.url
+        run: |
+          case "$CIBLE" in
+            production) annonce="Version $VERSION en production : $URL" ;;
+            *) annonce="En préproduction : $URL" ;;
+          esac
+          gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" -f body="$annonce" --silent
         env:
           CIBLE: ${{ inputs.cible }}
+          PR: ${{ inputs.pr }}
+          URL: ${{ steps.deployer.outputs.url }}
+          VERSION: ${{ steps.deployer.outputs.version }}
+          GH_TOKEN: ${{ github.token }}
+      - name: Tell the project when the deployment failed
+        if: failure()
+        run: |
+          journal="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          gh api "repos/$GITHUB_REPOSITORY/issues" -f title="Déploiement en $CIBLE en échec" -f 'labels[]=prêt' --silent \
+            -f body="Le travail est fusionné mais pas en ligne. Cause à chercher dans le journal : $journal"
+          if [ -n "$PR" ]; then
+            gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" -f body="Fusionnée, mais le déploiement en $CIBLE a échoué : $journal" --silent
+          fi
+        env:
+          CIBLE: ${{ inputs.cible }}
+          PR: ${{ inputs.pr }}
           GH_TOKEN: ${{ github.token }}
