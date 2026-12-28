@@ -16,7 +16,7 @@ Look for, in this order:
 5. **A false report**: the "Verified" section claims something that the code contradicts.
 6. **A change unrelated** to the mission.
 7. **Accessibility and wording**: a screen that a keyboard or a screen reader cannot use, a text that users would not understand.
-8. **Another language than English** in the code, the comments, the documents or the pull request. The texts of the interface follow the language given in `code/docs/PRODUCT.md`.
+8. **Another language than English** in the code, the comments, the documents or the pull request. The texts of the interface follow the language given in `code/docs/PRODUCT.md`, English if it gives none.
 
 Only report a problem that you can prove: the file, the line, and a concrete case where it happens. Open the files involved and check before you claim anything. No remark on style, no preference, no "could be better". A doubt without proof goes in the summary and does not block.
 
