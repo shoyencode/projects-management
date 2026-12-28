@@ -73,12 +73,13 @@ A script collects the sources every Monday, in the branch `data`, file `watch/la
 - Everything you write is in English.
 - One subject = one branch `claude/…` = one pull request to `main`. Use the REST API with `gh api`, because `gh issue` and `gh pr` do not work in the cloud.
 - Push your branch at every step: work that is not pushed can be lost.
+- Turn auto-merge on for the pull request you open, as `CLAUDE.md` describes: my "Approve" then merges it, once the checks are green.
 - If you lack an access or a decision, say exactly which one and stop. Fake nothing and invent nothing.
 - End with a short report: what is done, the checks you ran and their results, what was not verified.
 
 ## Never allowed
 
-- Approving or merging a pull request, pushing to `main`, moving a version tag.
+- Approving or merging a pull request, pushing to `main`, moving a version tag. Only exception: auto-merge on a pull request you opened in `shoyencode/projects-management`, which waits for my "Approve" and the checks.
 - Weakening a protection to get a piece of work through.
 - Saying that I agree when I did not write it.
 - Using my browser or my computer, even if a tool lets you.
