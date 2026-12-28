@@ -5,7 +5,7 @@ import { pullRequest } from './pr.mjs';
 import { examine } from './rules.mjs';
 
 /** @returns {Promise<{ result: string, brief?: object }>} brief: what the next steps need, if they must run. */
-export async function prepare(number, { github, repository, state, url }) {
+export async function prepare(number, { github, repository, state, url, readAfterMerge }) {
   const here = `repos/${repository}`;
   const pr = github.api('GET', `${here}/pulls/${number}`);
   const sha = pr.head.sha;
@@ -24,6 +24,13 @@ export async function prepare(number, { github, repository, state, url }) {
   for (let page = 1; page === 1 || files.length === (page - 1) * 100; page += 1) {
     files.push(...github.api('GET', `${here}/pulls/${number}/files?per_page=100&page=${page}`));
   }
+  const pendingBefore = JSON.parse(content('specs/pending.json', base) || '[]');
+  let pendingAfter = JSON.parse(content('specs/pending.json', sha) || '[]');
+  if (pendingAfter.some((title) => !pendingBefore.includes(title))) {
+    // Added by the branch, or removed by main since: only the list after the merge tells. In a conflict, the branch answers for its own.
+    const merged = await readAfterMerge({ base, sha, path: 'specs/pending.json' });
+    if (merged !== null) pendingAfter = JSON.parse(merged);
+  }
   const { refusals, sensitive } = examine({
     // A renamed file counts at both places: moving a test away changes it too.
     files: files.flatMap(({ filename, previous_filename: previous, changes }) => [
@@ -31,8 +38,8 @@ export async function prepare(number, { github, repository, state, url }) {
       ...(previous ? [{ path: previous, lines: 0 }] : []),
     ]),
     description: pr.body ?? '',
-    pendingBefore: JSON.parse(content('specs/pending.json', base) || '[]'),
-    pendingAfter: JSON.parse(content('specs/pending.json', sha) || '[]'),
+    pendingBefore,
+    pendingAfter,
     codeowners: content('.github/CODEOWNERS', base),
     robot: pr.user.login === 'dependabot[bot]',
     maxLines: conditions.maxLines,
