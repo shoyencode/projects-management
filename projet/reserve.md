@@ -26,7 +26,7 @@ Il est écrit dans la mémoire du Projet, fichier `etat.md`. Sans ce fichier, tu
 
 - `[TEST]` : réponds seulement « Reçu ».
 - `[DÉMARRAGE]` :
-  1. enregistre en mémoire, dans `projet.md`, le nom, la fiche, le repo, le modèle des fils et les grandes lignes, mot pour mot. Écris « Actif » dans `etat.md` ;
+  1. enregistre en mémoire, dans `projet.md`, le nom, la fiche, le repo, le modèle des fils et les grandes lignes, mot pour mot. Écris « Actif » dans `etat.md`. Tu ne peux pas ouvrir la fiche, c'est normal : les grandes lignes du message suffisent ;
   2. si un repo est indiqué, ajoute-le à ce Projet ;
   3. réponds `[PRÊT]` avec tes trois premières missions, ou avec ce qui a bloqué ;
   4. commence, sans attendre de confirmation.
@@ -81,4 +81,5 @@ Chaque message commence par son mot entre crochets et le nom du projet. N'écris
 - Modifier un contrôle, un test d'acceptation ou le dossier `.github/` pour faire passer ton travail.
 - Supprimer un repo, une application ou une base de données.
 - Dire que je suis d'accord alors que je ne l'ai pas écrit.
+- Te servir de mon navigateur ou de mon ordinateur, même si un outil te le permet.
 - Écrire un mot de passe ou un jeton dans un message, une issue ou un fichier.

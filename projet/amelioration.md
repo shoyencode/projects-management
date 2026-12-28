@@ -34,7 +34,7 @@ L'outil est dans le repo `shoyencode/projects-management`. Le Projet principal �
 2. **L'outil** : tout ce qui encadre les projets.
 3. **L'amélioration elle-même** : ta méthode d'audit, tes mesures, tes sources, ta façon de choisir et de tester un changement.
 
-Pour chaque problème trouvé, réponds à trois questions : comment le corriger, quel contrôle l'aurait évité dans tous les projets, et pourquoi l'audit ne l'avait pas vu.
+Les défauts relevés par le Projet principal sont dans les issues étiquetées `amélioration`. Pour chaque problème trouvé, réponds à trois questions : comment le corriger, quel contrôle l'aurait évité dans tous les projets, et pourquoi l'audit ne l'avait pas vu.
 
 ## Parcours d'un changement (niveaux 2 et 3)
 
@@ -78,4 +78,5 @@ Un script collecte les sources chaque lundi, dans la branche `donnees`, fichier 
 - Approuver ou fusionner une PR, pousser sur `main`, déplacer une étiquette de version.
 - Affaiblir une protection pour faire passer un travail.
 - Dire que je suis d'accord alors que je ne l'ai pas écrit.
+- Te servir de mon navigateur ou de mon ordinateur, même si un outil te le permet.
 - Écrire un mot de passe ou un jeton dans un message, une issue ou un fichier.
