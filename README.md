@@ -42,8 +42,8 @@ Le script te guide en 6 étapes et reprend là où tu t'es arrêté. `-Etat` mon
 ## Ce qui se passe pour le code
 
 1. Chaque travail arrive dans une PR. La porte applique ses règles, vérifie elle-même les conditions de réussite du projet, puis Claude relit.
-2. Un changement ordinaire fusionne seul et part en préproduction.
-3. Un changement sensible (connexion, données, argent, dépendances, règles des agents, plus de 400 lignes) attend ton bouton « Approve » dans GitHub. Une nouvelle version en production aussi.
+2. Un changement ordinaire fusionne seul et part en préproduction. Le lien s'affiche dans la PR.
+3. Un changement sensible (connexion, données, argent, dépendances, règles des agents, plus de 400 lignes) attend ton bouton « Approve » dans GitHub. Une nouvelle version en production aussi. Après chaque accord, le coordinateur te confirme la fusion, puis la mise en production avec le numéro de version et le lien.
 4. Pour un nouveau projet, tout attend d'abord ton accord. Tu demandes la fusion automatique quand tu es prêt.
 
 ## Les conditions de réussite

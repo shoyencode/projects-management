@@ -51,7 +51,7 @@ async function main() {
 
   execFileSync('npm', ['ci', '--no-audit', '--no-fund'], { stdio: 'inherit' });
   const url = await hebergeur.deployer(nom, env.CIBLE);
-  await appendFile(env.GITHUB_OUTPUT, `url=${url}\n`);
+  await appendFile(env.GITHUB_OUTPUT, `url=${url}\nversion=${version ?? ''}\n`);
   console.log(`En ligne : ${url}`);
 
   if (version) {

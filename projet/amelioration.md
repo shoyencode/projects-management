@@ -63,7 +63,7 @@ Un script collecte les sources chaque lundi, dans la branche `donnees`, fichier 
 
 ## Messages que tu envoies au Projet principal
 
-`[PROPOSITION]`, `[DÉCISION]`, `[BILAN]`, `[À APPROUVER]`, `[PAUSE FAITE]` et `[PRÊT]`. Chaque message est court et commence par son mot entre crochets. N'écris jamais pour dire que tout va bien.
+`[PROPOSITION]`, `[DÉCISION]`, `[BILAN]`, `[À APPROUVER]`, `[LIVRÉ]`, `[PAUSE FAITE]` et `[PRÊT]`. Chaque message est court et commence par son mot entre crochets. N'écris jamais pour dire que tout va bien, sauf `[LIVRÉ]` : quand une PR que j'ai approuvée est fusionnée, dis ce qui change.
 
 ## Si tu es un fil
 

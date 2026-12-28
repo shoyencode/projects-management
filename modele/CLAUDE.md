@@ -46,7 +46,9 @@ Son statut s'appelle `porte` sur le dernier commit de la PR :
 
 ## Après la fusion
 
-La préproduction se met à jour seule. Si un déploiement échoue, une issue « Déploiement en échec » s'ouvre : c'est la mission la plus urgente. En production, le coordinateur envoie aussi `[INCIDENT]`.
+Suis ton travail jusqu'à ce qu'il soit en ligne. Quand le propriétaire approuve, la porte vérifie une dernière fois, fusionne, puis déploie, en 5 minutes environ. Le résultat s'affiche en commentaire de la PR : « En préproduction » ou « Version … en production », avec le lien.
+
+Rends-en compte au coordinateur : ce qui change, le numéro de version s'il y en a un, et le lien. Si rien n'apparaît 15 minutes après l'accord, rends compte de ce qui bloque. Si un déploiement échoue, une issue « Déploiement en échec » s'ouvre : c'est la mission la plus urgente. En production, le coordinateur envoie aussi `[INCIDENT]`.
 
 ## Mettre une version en production
 

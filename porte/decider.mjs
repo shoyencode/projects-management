@@ -60,6 +60,6 @@ export async function decider(dossier, { github, relecteur, telecharger, fusionn
     return statut('pending', 'main a avancé : nouvelle vérification.');
   }
   statut('success', sensible.length > 0 ? 'Fusionnée, avec l’accord du propriétaire.' : 'Conditions remplies, relue, fusionnée.');
-  for (const cible of cibles) lancer('deploiement.yml', { cible });
+  for (const cible of cibles) lancer('deploiement.yml', { cible, pr: String(numero) });
   return 'Fusionnée.';
 }
