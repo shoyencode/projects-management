@@ -189,14 +189,15 @@ for (const [what, changes, files] of [
   ['logs sent to another application', { tailConsumers: [{ worker: 'shop' }] }],
   ['the address of another application', { domains: ['shop.example'] }],
   ['a setting that nobody reviewed', { observability: { enabled: true, logs: { destinations: ['shop'] } } }],
-  ['a file outside of the build', { manifest: { type: 'partial', mainModule: 'index.js', modules: { '../../../secret': { type: 'text' } } } }],
-  ['another account', {}, { 'result/config.json': { settings: { accountId: 'other' }, buildContext: { isPreview: false, mode: 'staging' } } }],
+  ['a file outside of the build', { manifest: { type: 'partial', mainModule: 'index.js', modules: { '../../../shop': { type: 'text' } } } }],
+  ['another account', {}, { 'result/config.json': { settings: { accountId: 'shop' }, buildContext: { isPreview: false, mode: 'staging' } } }],
   ['a second application', {}, { 'result/workers/shop/worker.config.json': { name: 'shop' } }],
 ]) {
   // The name of the application was already checked before the split.
   test(`refuses a build with ${what}, before anything changes online`, { todo: what.startsWith('the application') ? false : todo }, async () => {
     const { results, deployed, migrated, changed } = await deploy({ changes, files });
-    assert.ok(results.errors, 'the deployment fails');
+    assert.equal(results.errors?.length, 1, 'the deployment fails');
+    assert.match(results.errors[0], /Error: .*shop/, 'and says what it refused');
     assert.deepEqual([deployed, migrated, changed], [[], [], []]);
   });
 }

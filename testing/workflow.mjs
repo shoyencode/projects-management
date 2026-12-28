@@ -3,7 +3,7 @@
 
 import { spawnSync } from 'node:child_process';
 import { cp, mkdir, readFile, writeFile } from 'node:fs/promises';
-import { basename, join } from 'node:path';
+import { basename, join, resolve } from 'node:path';
 
 const TOOL = /^shoyencode\/projects-management\/([\w-]+)@stable$/;
 
@@ -114,10 +114,11 @@ export async function runWorkflow({ file, tool, project, root, context, env }) {
       if (action === 'actions/checkout') return command(`git clone --quiet "${project}" "${join(workspace, given.path ?? '')}"`);
       if (action === 'actions/upload-artifact') {
         const hidden = given['include-hidden-files'] === 'true';
-        await cp(given.path, join(artifacts, given.name), { recursive: true, filter: (path) => hidden || path === given.path || !basename(path).startsWith('.') });
+        const from = resolve(workspace, given.path);
+        await cp(from, join(artifacts, given.name), { recursive: true, filter: (path) => hidden || path === from || !basename(path).startsWith('.') });
         return {};
       }
-      if (action === 'actions/download-artifact') return cp(join(artifacts, given.name), given.path, { recursive: true });
+      if (action === 'actions/download-artifact') return cp(join(artifacts, given.name), resolve(workspace, given.path), { recursive: true });
       throw new Error(`Action not understood: ${uses}`);
     }
 
