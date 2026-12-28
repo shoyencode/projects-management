@@ -1,0 +1,180 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { fakeGitHub } from '../testing/fake-github.mjs';
+import { RULESETS } from './create-repo.mjs';
+import { handle, readOutline, readRepo, readRequest } from './factory.mjs';
+
+const HERE = 'repos/owner/factory';
+const REPO = 'repos/owner/plants';
+const SHEET = { number: 4, labels: [{ name: 'project' }], body: '## Validated outline\n\nA single page.\n\n## Follow-up\n\n- Reserve 1' };
+const LINK = { user: { login: 'github-actions[bot]' }, body: 'Repository of the project\n\n<!-- factory: {"repo":"owner/plants"} -->' };
+const context = {
+  repository: 'owner/factory',
+  date: '2026-12-28-10-30',
+  creation: {
+    owner: 'owner',
+    agentsAccount: 'agents',
+    variables: { STATE: 'active' },
+    secrets: { gate: { CLAUDE_CODE_OAUTH_TOKEN: 'secret-claude' }, staging: { HOST: 'secret-host' } },
+  },
+};
+
+function setUp({ github = {}, comments = [], backups = [] } = {}) {
+  const hosting = [];
+  return {
+    hosting,
+    agents: fakeGitHub(),
+    local: fakeGitHub({ [`GET ${HERE}/issues/4`]: SHEET, [`GET ${HERE}/issues/4/comments.*`]: comments }),
+    github: fakeGitHub({
+      [`GET ${REPO}/labels.*`]: [{ name: 'bug' }],
+      [`GET ${REPO}/rulesets`]: [],
+      [`GET ${REPO}/keys`]: [{ id: 3, title: 'gate' }, { id: 4, title: 'other' }],
+      [`GET ${REPO}/environments/.*/deployment-branch-policies`]: { branch_policies: [] },
+      [`GET ${REPO}/git/ref/heads/main`]: { object: { sha: 'empty' } },
+      [`POST ${REPO}/git/(trees|commits)`]: { sha: 'new' },
+      [`PUT ${REPO}/collaborators/agents`]: { id: 77 },
+      ...github,
+    }),
+    host: {
+      checkName: async (name) => hosting.push(`check ${name}`),
+      address: async (name, target) => `https://${name}-${target}.example`,
+      backUp: async () => backups,
+      remove: async (name) => {
+        hosting.push(`remove ${name}`);
+        return [name];
+      },
+    },
+  };
+}
+const request = { label: { name: 'new-repo' }, issue: { number: 9, labels: [], body: '- **Sheet**: #4\n- **Name**: `plants`\n- **Description**: Each plant’s water' } };
+const state = (name, sender = 'agents') => ({ label: { name }, sender: { login: sender }, issue: { ...SHEET, labels: [{ name: 'project' }, { name }] } });
+const messages = ({ local }, number) => local.calls.filter(({ path }) => path === `${HERE}/issues/${number}/comments`).map(({ body }) => body?.body).filter(Boolean);
+
+test('reads a request, whatever the Markdown around it', () => {
+  const expected = { sheet: 4, name: 'plants', description: 'Each plant’s water' };
+  assert.deepEqual(readRequest(request.issue.body), expected);
+  assert.deepEqual(readRequest('Sheet : https://github.com/owner/factory/issues/4\nName: plants\nDescription: Each plant’s water'), expected);
+  assert.equal(readRequest('Sheet: #4\nName: plants\nDescription: <script>{x}</script> "ok"').description, 'script x /script ok');
+  for (const body of ['Name: plants', 'Sheet: #4\nName: ../other\nDescription: a', 'Sheet: #4\nName: Plants\nDescription: a', 'Sheet: #4\nName: plants']) {
+    assert.throws(() => readRequest(body), /is missing/);
+  }
+});
+
+test('keeps the validated outline only', () => {
+  assert.equal(readOutline(SHEET.body), 'A single page.');
+  assert.equal(readOutline('Free text'), 'Free text');
+});
+
+test('creates a repository, files first and rules last', async () => {
+  const run = setUp();
+  await handle(request, run, context);
+  const actions = run.github.actions();
+  const rank = (action) => {
+    const index = actions.indexOf(action);
+    assert.notEqual(index, -1, `missing: ${action}`);
+    return index;
+  };
+  assert.deepEqual(run.hosting, ['check plants']);
+  assert.ok(rank('POST user/repos') < rank(`PUT ${REPO}/topics`));
+  assert.ok(rank(`PATCH ${REPO}/git/refs/heads/main`) < rank(`POST ${REPO}/rulesets`));
+  assert.ok(rank(`POST ${REPO}/rulesets`) < rank(`PUT ${REPO}/collaborators/agents`), 'agents only join a protected repository');
+  assert.ok(rank('SECRET owner/plants/gate/CLAUDE_CODE_OAUTH_TOKEN') > rank(`POST ${REPO}/environments/gate/deployment-branch-policies`));
+  assert.equal(run.github.calls.find(({ path }) => path === 'user/repos').body.private, true);
+  assert.deepEqual(run.agents.actions(), ['PATCH user/repository_invitations/77']);
+  assert.match(messages(run, 9)[0], /Repository ready: `owner\/plants`/);
+  assert.equal(readRepo([{ user: { login: 'github-actions[bot]' }, body: messages(run, 4)[0] }]), 'owner/plants');
+});
+
+test('never shows a secret in an answer', async () => {
+  const run = setUp();
+  await handle(request, run, context);
+  assert.doesNotMatch(JSON.stringify(run.local.calls), /secret-/);
+});
+
+test('can run again on its own repository, without rewriting the files', async () => {
+  const run = setUp({
+    github: { [`GET ${REPO}`]: { homepage: 'https://github.com/owner/factory/issues/4' }, [`GET ${REPO}/contents/.*`]: {}, [`GET ${REPO}/rulesets`]: [{ id: 5, name: 'Only the gate writes to main' }] },
+  });
+  await handle(request, run, context);
+  const actions = run.github.actions();
+  assert.ok(!actions.includes('POST user/repos'));
+  assert.ok(!actions.includes(`PATCH ${REPO}/git/refs/heads/main`));
+  assert.ok(actions.includes(`PUT ${REPO}/rulesets/5`));
+  assert.deepEqual(actions.filter((action) => action.startsWith('DELETE')), [`DELETE ${REPO}/keys/3`], 'replaces its own key only');
+});
+
+test('refuses the name of another project', async () => {
+  const run = setUp({ github: { [`GET ${REPO}`]: { topics: ['agent-team'], homepage: 'https://github.com/owner/factory/issues/2' } } });
+  await assert.rejects(handle(request, run, context), /already exists/);
+  assert.deepEqual(run.github.actions(), []);
+});
+
+test('leaves the other repositories of the owner alone', async () => {
+  const run = setUp({ github: { [`GET ${REPO}`]: { topics: [] } }, comments: [LINK] });
+  await assert.rejects(handle(request, run, context), /already exists/);
+  await assert.rejects(handle(state('closed'), run, context), /leaving it alone/);
+  assert.deepEqual(run.github.actions(), []);
+});
+
+test('refuses a request that points to something else than a project sheet', async () => {
+  const run = setUp();
+  run.local = fakeGitHub({ [`GET ${HERE}/issues/4`]: { ...SHEET, labels: [] } });
+  await assert.rejects(handle(request, run, context), /not a project sheet/);
+  assert.deepEqual(run.github.actions(), []);
+});
+
+test('pauses, then resumes the open pull requests', async () => {
+  const routes = { [`GET ${REPO}`]: { topics: ['agent-team'] }, [`GET ${REPO}/pulls.*`]: [{ number: 12 }, { number: 13 }] };
+  const paused = setUp({ github: routes, comments: [LINK] });
+  await handle(state('paused'), paused, context);
+  assert.deepEqual(paused.github.calls.filter(({ method }) => method !== 'GET').map(({ path, body }) => [path, body]), [['owner/plants/STATE', 'paused']]);
+
+  const resumed = setUp({ github: routes, comments: [LINK] });
+  await handle(state('active'), resumed, context);
+  assert.deepEqual(resumed.github.calls.filter(({ path }) => path.includes('gate.yml')).map(({ body }) => body.inputs.pr), ['12', '13']);
+});
+
+test('closes a project: backup first, then read-only', async () => {
+  const run = setUp({ github: { [`GET ${REPO}`]: { topics: ['agent-team'] } }, comments: [LINK], backups: ['a.sql'] });
+  await handle(state('closed'), run, context);
+  assert.deepEqual(run.github.actions(), ['VARIABLE owner/plants/STATE', 'RELEASE owner/plants/backup-2026-12-28-10-30', `PATCH ${REPO}`]);
+  assert.deepEqual(run.github.calls.at(-1).body, { archived: true });
+});
+
+test('does nothing for a project without a repository', async () => {
+  const run = setUp();
+  await handle(state('active'), run, context);
+  assert.deepEqual([run.github.calls, messages(run, 4)], [[], []]);
+});
+
+test('ignores a repository link written by someone else', () => {
+  assert.equal(readRepo([{ user: { login: 'agents' }, body: LINK.body.replace('plants', 'other') }, LINK]), 'owner/plants');
+});
+
+test('only deletes an application for the owner, after a backup', async () => {
+  const github = { [`GET ${REPO}`]: { topics: ['agent-team'], archived: true } };
+  const refused = setUp({ github, comments: [LINK], backups: ['a.sql'] });
+  await assert.rejects(handle(state('delete-app', 'agents'), refused, context), /Only the owner/);
+  assert.deepEqual([refused.hosting, refused.github.actions()], [[], []]);
+
+  const run = setUp({ github, comments: [LINK], backups: ['a.sql'] });
+  await handle(state('delete-app', 'owner'), run, context);
+  assert.deepEqual(run.hosting, ['remove plants']);
+  assert.deepEqual(run.github.actions(), [`PATCH ${REPO}`, 'RELEASE owner/plants/backup-2026-12-28-10-30', `PATCH ${REPO}`]);
+  assert.deepEqual(run.github.calls.at(-1).body, { archived: true });
+});
+
+test('gives the gate its own key, and nobody else can change main', async () => {
+  const run = setUp();
+  await handle(request, run, context);
+  const { body: key } = run.github.calls.find(({ method, path }) => method === 'POST' && path === `${REPO}/keys`);
+  const { body: secret } = run.github.calls.find(({ path }) => path === 'owner/plants/gate/GATE_KEY');
+  assert.match(key.key, /^ssh-ed25519 AAAAC3NzaC1lZDI1NTE5/);
+  assert.equal(key.read_only, false);
+  assert.match(secret, /BEGIN OPENSSH PRIVATE KEY/);
+  assert.doesNotMatch(JSON.stringify(run.local.calls), /PRIVATE KEY/);
+
+  const [gate, history] = RULESETS;
+  assert.deepEqual([gate.rules, gate.bypass_actors.map(({ actor_type }) => actor_type)], [[{ type: 'update' }], ['DeployKey']]);
+  assert.equal(history.bypass_actors, undefined);
+});

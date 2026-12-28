@@ -1,0 +1,38 @@
+name: factory
+
+# Creates the repository of a project, and applies the state of a project to its repository.
+# Both start from a label on an issue: "new-repo" on a request, or a state on a project sheet.
+on:
+  issues:
+    types: [labeled]
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  factory:
+    if: >-
+      contains(fromJSON('["new-repo", "ready", "active", "paused", "closed", "delete-app"]'), github.event.label.name)
+      && (github.actor == github.repository_owner || github.actor == vars.AGENTS_ACCOUNT)
+    # One queue per issue: a shared one would drop events when several projects change at once.
+    concurrency:
+      group: factory-${{ github.event.issue.number }}
+    runs-on: ubuntu-slim
+    timeout-minutes: 10
+    environment:
+      name: factory
+      deployment: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: node factory/factory.mjs
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          FACTORY_TOKEN: ${{ secrets.FACTORY_TOKEN }}
+          AGENTS_TOKEN: ${{ secrets.AGENTS_TOKEN }}
+          AGENTS_ACCOUNT: ${{ vars.AGENTS_ACCOUNT }}
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}

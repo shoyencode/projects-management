@@ -1,0 +1,16 @@
+name: approval
+
+# This event runs the file of the pull request, so it gets no right at all: it only wakes up the merge gate.
+on:
+  pull_request_review:
+    types: [submitted]
+
+permissions: {}
+
+jobs:
+  approval:
+    if: github.event.review.state == 'approved'
+    runs-on: ubuntu-slim
+    timeout-minutes: 1
+    steps:
+      - run: echo "Approved"

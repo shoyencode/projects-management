@@ -1,0 +1,146 @@
+// Creates and sets up the repository of a project. Every step can run twice: after a failure, just start again.
+
+import { createKey } from './key.mjs';
+import { readTemplate } from './template.mjs';
+
+/** Only repositories with this topic belong to the factory. Agents cannot set it: it takes the owner's rights. */
+export const TOPIC = 'agent-team';
+
+export const LABELS = [
+  ['proposal', 'c5def5', 'Idea waiting for the owner'],
+  ['ready', '8b949e', 'Mission ready to start'],
+  ['in-progress', '2da44e', 'An agent is working on it'],
+  ['blocked', 'cf222e', 'A decision or an access is missing'],
+];
+
+/** Kept apart: the key of the gate gets around the first rule, and nothing gets around the others. */
+export const RULESETS = [
+  {
+    name: 'Only the gate writes to main',
+    target: 'branch',
+    enforcement: 'active',
+    conditions: { ref_name: { include: ['~DEFAULT_BRANCH'], exclude: [] } },
+    bypass_actors: [{ actor_type: 'DeployKey', actor_id: null, bypass_mode: 'always' }],
+    rules: [{ type: 'update' }],
+  },
+  {
+    name: 'Protect the history of main',
+    target: 'branch',
+    enforcement: 'active',
+    conditions: { ref_name: { include: ['~DEFAULT_BRANCH'], exclude: [] } },
+    rules: [{ type: 'deletion' }, { type: 'non_fast_forward' }],
+  },
+  {
+    name: 'Protect the versions',
+    target: 'tag',
+    enforcement: 'active',
+    conditions: { ref_name: { include: ['refs/tags/v*'], exclude: [] } },
+    rules: [{ type: 'deletion' }, { type: 'update' }],
+  },
+];
+
+const KEY = 'gate';
+
+/**
+ * @param {object} tools    github: signed in as the owner, agents: as the agents' account, host: where applications run.
+ * @param {object} request  owner, agentsAccount, name, description, sheetUrl, outline, secrets, variables.
+ */
+export async function createRepo({ github, agents, host }, request) {
+  const { owner, agentsAccount, name } = request;
+  const repo = `${owner}/${name}`;
+
+  const existing = github.find(`repos/${repo}`);
+  // The sheet is recorded in the very call that creates the repository. Only the owner can change it.
+  if (existing && existing.homepage !== request.sheetUrl) throw new Error(`The repository ${repo} already exists. Choose another name.`);
+  if (!existing) {
+    await host.checkName(name);
+    github.api('POST', 'user/repos', {
+      name,
+      description: request.description,
+      homepage: request.sheetUrl,
+      private: true,
+      auto_init: true,
+    });
+  }
+  github.api('PUT', `repos/${repo}/topics`, { names: [TOPIC] });
+
+  // The files go first: once the rules are on, nobody can write to main directly.
+  if (!github.find(`repos/${repo}/contents/.github/workflows/gate.yml`)) await writeTemplate(github, repo, request);
+
+  github.api('PATCH', `repos/${repo}`, {
+    allow_squash_merge: true,
+    allow_merge_commit: false,
+    allow_rebase_merge: false,
+    squash_merge_commit_title: 'PR_TITLE',
+    squash_merge_commit_message: 'PR_BODY',
+    delete_branch_on_merge: true,
+    has_wiki: false,
+    has_projects: false,
+  });
+  github.api('PUT', `repos/${repo}/actions/permissions/workflow`, {
+    default_workflow_permissions: 'read',
+    can_approve_pull_request_reviews: false,
+  });
+  github.api('PUT', `repos/${repo}/vulnerability-alerts`);
+
+  const labels = github.api('GET', `repos/${repo}/labels?per_page=100`).map((label) => label.name);
+  for (const [label, color, description] of LABELS) {
+    if (!labels.includes(label)) github.api('POST', `repos/${repo}/labels`, { name: label, color, description });
+  }
+
+  for (const [environment, secrets] of Object.entries(request.secrets)) {
+    createEnvironment(github, repo, environment);
+    for (const [secret, value] of Object.entries(secrets)) github.secret(repo, environment, secret, value);
+  }
+  for (const [variable, value] of Object.entries(request.variables)) github.variable(repo, variable, value);
+
+  // A new key each time: the secret half of an older one cannot be read back.
+  const { publicKey, privateKey } = createKey();
+  for (const { id, title } of github.api('GET', `repos/${repo}/keys`)) {
+    if (title === KEY) github.api('DELETE', `repos/${repo}/keys/${id}`);
+  }
+  github.api('POST', `repos/${repo}/keys`, { title: KEY, key: publicKey, read_only: false });
+  github.secret(repo, 'gate', 'GATE_KEY', privateKey);
+
+  const current = github.api('GET', `repos/${repo}/rulesets`);
+  for (const ruleset of RULESETS) {
+    const id = current.find((found) => found.name === ruleset.name)?.id;
+    github.api(id ? 'PUT' : 'POST', `repos/${repo}/rulesets${id ? `/${id}` : ''}`, ruleset);
+  }
+
+  // GitHub answers with an invitation, or with nothing when the account already has access.
+  const invitation = github.api('PUT', `repos/${repo}/collaborators/${agentsAccount}`);
+  if (invitation?.id) agents.api('PATCH', `user/repository_invitations/${invitation.id}`);
+
+  github.api('POST', `repos/${repo}/actions/workflows/deploy.yml/dispatches`, { ref: 'main', inputs: { target: 'staging' } });
+  return { repo, staging: await host.address(name, 'staging') };
+}
+
+async function writeTemplate(github, repo, values) {
+  const files = await readTemplate(values);
+  const parent = github.api('GET', `repos/${repo}/git/ref/heads/main`).object.sha;
+  const tree = github.api('POST', `repos/${repo}/git/trees`, {
+    tree: files.map(({ path, content, executable }) => ({
+      path,
+      content,
+      mode: executable ? '100755' : '100644',
+      type: 'blob',
+    })),
+  });
+  const commit = github.api('POST', `repos/${repo}/git/commits`, {
+    message: 'chore: start from the shared template',
+    tree: tree.sha,
+    parents: [parent],
+  });
+  github.api('PATCH', `repos/${repo}/git/refs/heads/main`, { sha: commit.sha });
+}
+
+/** Its secrets can only be read by workflows of the main branch, which agents cannot change alone. */
+function createEnvironment(github, repo, environment) {
+  github.api('PUT', `repos/${repo}/environments/${environment}`, {
+    deployment_branch_policy: { protected_branches: false, custom_branch_policies: true },
+  });
+  const path = `repos/${repo}/environments/${environment}/deployment-branch-policies`;
+  const { branch_policies: branches } = github.api('GET', path);
+  if (!branches.some(({ name }) => name === 'main')) github.api('POST', path, { name: 'main', type: 'branch' });
+}

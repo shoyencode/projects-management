@@ -1,0 +1,82 @@
+{
+  "host": "cloudflare",
+  "gate": {
+    "model": "opus",
+    "effort": "medium",
+    "claudeCode": "2.1.358"
+  },
+  "watch": {
+    "days": 8,
+    "sources": [
+      {
+        "name": "Claude Code, releases",
+        "type": "feed",
+        "url": "https://code.claude.com/docs/en/changelog/rss.xml",
+        "max": 10,
+        "extract": 6000
+      },
+      {
+        "name": "Claude, blog",
+        "type": "feed",
+        "url": "https://claude.com/blog/rss.xml",
+        "max": 15
+      },
+      {
+        "name": "Anthropic, news",
+        "type": "anthropic",
+        "url": "https://www.anthropic.com/news",
+        "max": 10
+      },
+      {
+        "name": "Anthropic, engineering",
+        "type": "anthropic",
+        "url": "https://www.anthropic.com/engineering",
+        "max": 5
+      },
+      {
+        "name": "GitHub, changelog",
+        "type": "feed",
+        "url": "https://github.blog/changelog/feed/",
+        "pages": 5,
+        "max": 20
+      },
+      {
+        "name": "Cloudflare, changelog",
+        "type": "feed",
+        "url": "https://developers.cloudflare.com/changelog/rss/index.xml",
+        "max": 15
+      },
+      {
+        "name": "Hacker News, most upvoted",
+        "type": "hackernews",
+        "url": "https://hn.algolia.com/api/v1/search",
+        "points": 300,
+        "max": 25
+      },
+      {
+        "name": "GitHub, trending projects this week",
+        "type": "github-trending",
+        "url": "https://github.com/trending?since=weekly",
+        "max": 15
+      },
+      {
+        "name": "Simon Willison, AI and tools",
+        "type": "feed",
+        "url": "https://simonwillison.net/atom/everything/",
+        "max": 15
+      },
+      {
+        "name": "OpenAI, news",
+        "type": "feed",
+        "url": "https://openai.com/news/rss.xml",
+        "max": 10
+      },
+      {
+        "name": "Hugging Face, blog",
+        "type": "feed",
+        "url": "https://huggingface.co/blog/feed.xml",
+        "max": 10
+      }
+    ]
+  }
+}

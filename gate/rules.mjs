@@ -1,0 +1,51 @@
+// The fixed rules of the merge gate, without any AI. They only look at what a pull request changes.
+
+import { posix } from 'node:path';
+
+const isTest = (path) => path.startsWith('specs/') && path.endsWith('.spec.ts');
+const isCode = (path) => !path.startsWith('specs/') && !path.startsWith('docs/');
+
+/** Patterns of CODEOWNERS: "/folder/", "/file" or "/name*.ext", all from the root of the repository. */
+export function reservedFiles(codeowners) {
+  return codeowners
+    .split('\n')
+    .filter((line) => line.startsWith('/'))
+    .map((line) => line.split(/\s+/)[0].slice(1))
+    .map((pattern) => (pattern.endsWith('/') ? `${pattern}**` : pattern));
+}
+
+function section(description, title) {
+  const content = description.replace(/<!--[\s\S]*?-->/g, '').match(new RegExp(`^## ${title}\\s*\\n([\\s\\S]*?)(?=^## |$(?![\\s\\S]))`, 'm'));
+  return content?.[1].trim() ?? '';
+}
+
+/**
+ * @returns {{ refusals: string[], sensitive: string[] }} refusals: what blocks the pull request.
+ *   sensitive: why the owner must approve it.
+ */
+export function examine({ files, description, pendingBefore, pendingAfter, codeowners, robot, maxLines }) {
+  const paths = files.map(({ path }) => path);
+  const refusals = [];
+  const sensitive = [];
+
+  if (!robot) {
+    if (!/^(closes|refs) #\d+/im.test(description)) refusals.push('The description names no mission. Start it with "Closes #number" or "Refs #number".');
+    for (const title of ['Verified', 'Not verified']) {
+      if (!section(description, title)) refusals.push(`The section "${title}" of the description is empty.`);
+    }
+  }
+  if (paths.some(isTest) && paths.some(isCode)) {
+    refusals.push('This pull request changes acceptance tests along with the code. Make two of them: the tests first, then the code.');
+  }
+  const added = pendingAfter.filter((title) => !pendingBefore.includes(title));
+  if (added.length > 0 && paths.some(isCode)) {
+    refusals.push(`A pull request with code can only shorten specs/pending.json. Added: ${added.join(', ')}.`);
+  }
+
+  const reserved = reservedFiles(codeowners);
+  const touched = paths.filter((path) => reserved.some((pattern) => posix.matchesGlob(path, pattern)));
+  if (touched.length > 0) sensitive.push(`reserved files (${touched.slice(0, 3).join(', ')}${touched.length > 3 ? '…' : ''})`);
+  const lines = files.filter(({ path }) => path !== 'package-lock.json').reduce((total, file) => total + file.lines, 0);
+  if (lines > maxLines) sensitive.push(`${lines} changed lines, over the limit of ${maxLines}`);
+  return { refusals, sensitive };
+}

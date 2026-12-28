@@ -1,0 +1,20 @@
+# A change to these files waits for the owner's approval.
+# Everything else merges without it when the gate is green.
+/.github/ @{{owner}}
+/.claude/ @{{owner}}
+/scripts/ @{{owner}}
+/migrations/ @{{owner}}
+/worker/auth/ @{{owner}}
+/worker/payments/ @{{owner}}
+/specs/support.ts @{{owner}}
+/docs/SECURITY.md @{{owner}}
+/CHANGELOG.md @{{owner}}
+/CLAUDE.md @{{owner}}
+/package.json @{{owner}}
+/package-lock.json @{{owner}}
+/conditions.json @{{owner}}
+/app.json @{{owner}}
+/biome.json @{{owner}}
+/tsconfig*.json @{{owner}}
+/*.config.* @{{owner}}
+/.* @{{owner}}

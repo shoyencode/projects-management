@@ -1,0 +1,17 @@
+name: hosting
+description: Puts a project online. To run from its folder, with TARGET set to staging or production.
+
+outputs:
+  url:
+    description: Public address of the application
+    value: ${{ steps.deploy.outputs.url }}
+  version:
+    description: Version put in production, empty in staging
+    value: ${{ steps.deploy.outputs.version }}
+
+runs:
+  using: composite
+  steps:
+    - id: deploy
+      shell: bash
+      run: node "$GITHUB_ACTION_PATH/deploy.mjs"

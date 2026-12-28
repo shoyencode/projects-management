@@ -1,0 +1,121 @@
+# Design
+
+The owner approved the first plan on December 27, 2026. This document describes what was built from it and what is left. The original plan, in French, is in the Git history (`docs/PLAN.md`, commit 416c9fc). When this document and the other files disagree, the other files are right.
+
+## What was decided with the owner
+
+- One main Project coordinates, and each project has its own Claude Project. A project only has a repository if it needs one.
+- After a one-time setup, the owner only talks to the coordinator. Two actions are left elsewhere: "Approve" in GitHub for a sensitive change, and creating empty Projects for the reserve.
+- The owner and the coordinator speak French. Everything else is in English.
+- The tool improves itself, including its way of improving: full audit and watch every week, ideas of the owner at any time. Nothing changes without their agreement.
+- It works with Pro, Max or Ultra, and starts again on its own when the quota comes back.
+- No maximum pace. The owner sets it by starting, pausing, resuming or closing projects.
+- Only low-risk code changes merge without the owner.
+- The agents have their own GitHub account, which can neither approve nor merge.
+
+## Organization
+
+```text
+The owner, on their phone
+└─ Main Project « Gestion Projets »: their only contact
+   ├─ Project « Amélioration »: audit of the tool and watch
+   ├─ Dedicated Project A, with a repository: an application, for example
+   ├─ Dedicated Project B, without a repository: research, content, organization
+   └─ Reserve: empty Projects, ready to be given out
+```
+
+Claude cannot create a Project: no command or documented API allows it. The owner created a few empty ones in advance, and the main Project takes one for each new project. The report of Monday warns when only one is left.
+
+A project is `ready`, `active`, `paused` or `closed`. Closing deletes nothing. Deleting an application or its database is a separate request, confirmed from the owner's GitHub account, after a backup.
+
+| | With a repository | Without a repository |
+|---|---|---|
+| Missions | GitHub issues | List kept in the memory of the Project |
+| Delivery | Merged pull request, then staging | File in the Context tab |
+| Done when | The gate has merged | Every criterion has its proof, checked by a second agent |
+| Approval of the owner | Sensitive change, release to production | Anything sent, published or paid for outside |
+
+Without a repository, no technical lock stops an agent: these rules are instructions, weaker than the merge gate.
+
+## Who decides
+
+| Decision | Who |
+|---|---|
+| Outline of a project, start, pause, resume, closing | The owner, in the conversation |
+| Change of the tool: rules, checks, models, hosting, audit method | The owner, in the conversation, then "Approve" |
+| Sensitive code (sign-in, data, money, migrations, dependencies, rules of the agents) and release to production | The owner, with "Approve" in GitHub |
+| Deleting an online application or its data | The owner, with a label from their GitHub account |
+| Anything sent, published or paid for outside | The owner, in the conversation |
+| Everything else, staging included | The agents, under the rules of the gate |
+
+For code, "Approve" is the only agreement that counts: it comes from the owner's account, which the agents cannot imitate.
+
+## From a request to production
+
+1. **Factory.** The label `new-repo` on an issue creates a private repository from `template/`, with its rules, its labels, its environments, its hosting and the invitation of the agents. The labels of a project sheet apply its state.
+2. **Missions.** Tests first, in their own pull request, listed in `specs/pending.json` as long as they fail. Then the code, which cannot touch those tests.
+3. **Gate.** Always read from `main`. Fixed rules, then the commands of `conditions.json` run by the gate itself without any secret, then a review by Claude that can only read, 3 rounds at most.
+4. **Merge.** With a key that only the gate holds. A rule refuses every other way to write to `main`, even for the owner.
+5. **Deployment.** Staging at every merge, production when a version is approved. The result is announced in the pull request, then by the coordinator.
+
+The host and the database are replaceable modules, chosen in `settings.json`. Changing the kind of database would still be real work: this separation reduces it, it does not remove it.
+
+## A tool that improves itself
+
+| Level | What improves | From what |
+|---|---|---|
+| 1. The projects | Each application or deliverable | Audit of the project, product agent, feedback of the owner |
+| 2. The tool | Everything that runs the projects | What the projects revealed, the watch, ideas of the owner |
+| 3. The improvement itself | Audit method, measures, sources, way of choosing and testing a change | Its own results |
+
+Example with a bug that reached production: the bug is fixed in the project, the tool gets a check that prevents this kind of bug everywhere, and the audit looks for why it had not seen it.
+
+A change of the tool follows a path: study with a predicted effect and a second agent that tries to prove it wrong, agreement of the owner, trial on a single project, review on a planned date. If the effect is there, it extends to every project. Otherwise it is undone.
+
+A loop that changes itself can learn to give itself good marks instead of making progress. Three locks prevent it:
+- **The agreement of the owner is required.** No agent can change the tool, or the way it improves, without their "Approve".
+- **A change never touches what measures it.** Changing a measure is a separate proposal.
+- **Some of the reference cases stay hidden from the agents.** They only see the total score, so they cannot adapt to them.
+
+These locks can change too, but only if the owner asks for it.
+
+## What is left
+
+**5. Pilot.** The owner gives an idea to the coordinator. For the first 10 pull requests, the owner approves everything. *Automatic merges turn on if the owner agrees with the gate at least 9 times out of 10.*
+
+**6. Continuous improvement.** Starts with the first missions of the pilot:
+- `improvement/audit-method.md`, measures collected by a script without AI, reference cases, and `improvement/JOURNAL.md`;
+- a second tag, `trial`, followed by the project that tries a change, while the others stay on `stable`.
+
+*Done when:* an improvement proposed by the owner goes through study, recommendation, trial, extension and way back; the host of a test project changes with a single setting; and the audit, given a flaw it had missed, proposes a change of its own method that finds another flaw of the same kind.
+
+**7. Product agent.** Once an application has real users and a free measure of its use. Every proposal names a signal, a cost and a condition for giving up.
+
+**8. Other projects.** The factory will also be able to adopt an existing repository.
+
+## Limits
+
+- **Claude quota.** Without a maximum pace, the agents can use all of it. The owner's own sessions then stop too. Pausing projects keeps some of it.
+- **GitHub minutes.** About 2 cents per pull request, around 30 pull requests a day within the included allowance, shared with the owner's other private repositories.
+- **Same family of models.** Claude reviews Claude, with the same blind spots. Hence the priority given to automatic checks.
+- **Separation of the projects.** It covers memory and instructions, not rights: all agents share the same GitHub account and the same cloud environment. No production secret is stored there.
+- **Factory token.** The most sensitive secret, because it creates and sets up repositories. Only the workflows of `main` can use it.
+- **Recent features.** Projects are in beta and scheduled tasks in preview. Their behavior can change: the watch keeps an eye on them.
+
+## What we learned while building
+
+- On a personal repository, GitHub Actions cannot get around a rule, but a deploy key can. Any workflow of any branch can speak as `github-actions[bot]`: the gate signs its verdicts.
+- In cloud sessions, `gh issue` and `gh pr` do not work, because GraphQL is blocked. Use `gh api`.
+- A message between Projects can only carry the owner's message when the owner started the turn.
+- Production ships the merge commit, which the gate checked, not the branch of the agent.
+- The runners of GitHub only read ed25519 keys in OpenSSH's own format. Vite refuses a mode named `local`.
+
+## Sources
+
+- Claude Projects: https://code.claude.com/docs/en/claude-projects
+- Scheduled tasks: https://code.claude.com/docs/en/routines
+- Cloud sessions and environments: https://code.claude.com/docs/en/claude-code-on-the-web and https://code.claude.com/docs/en/cloud-environments
+- Development with agents, guide by Anthropic: https://claude.com/resources/articles/the-ai-native-sdlc-playbook
+- Agent tools that improve themselves: https://arxiv.org/abs/2604.25850 (each change carries a prediction), https://arxiv.org/abs/2606.09498 (small changes, accepted after non-regression tests) and https://sakana.ai/dgm/ (observed drift)
+- GitHub Actions billing: https://docs.github.com/en/billing/concepts/product-billing/github-actions
+- Workflows shared between private repositories: https://docs.github.com/en/actions/how-tos/reuse-automations/share-across-private-repositories
