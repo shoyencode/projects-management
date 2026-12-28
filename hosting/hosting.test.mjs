@@ -13,7 +13,7 @@ const ENV = { CLOUDFLARE_API_TOKEN: 'token', CLOUDFLARE_ACCOUNT_ID: 'account' };
 const PREFIX = 'https://api.cloudflare.com/client/v4/accounts/account';
 
 /** A fake Cloudflare account. */
-function fakeAccount({ scripts = [], databases = {}, health = [200], download = { ok: true, status: 200, text: async () => 'CREATE TABLE a;' } } = {}) {
+function fakeAccount({ scripts = [], secrets = [], databases = {}, health = [200], download = { ok: true, status: 200, text: async () => 'CREATE TABLE a;' } } = {}) {
   const calls = [];
   const commands = [];
   const fetch = async (url, { method = 'GET', body } = {}) => {
@@ -24,6 +24,7 @@ function fakeAccount({ scripts = [], databases = {}, health = [200], download = 
     const answer = (result) => ({ json: async () => ({ success: true, result }) });
     if (path === '/workers/subdomain') return answer({ subdomain: 'me' });
     if (path === '/workers/scripts') return answer(scripts.map((id) => ({ id })));
+    if (path.endsWith('/secrets')) return answer(secrets.map((name) => ({ name, type: 'secret_text' })));
     if (path.startsWith('/d1/database?name=')) {
       const searched = path.split('=')[1];
       return answer(Object.entries(databases).filter(([name]) => name.includes(searched)).map(([name, uuid]) => ({ name, uuid })));
@@ -57,7 +58,7 @@ test('deploys: build without secrets, database before code, then a real answer',
   assert.deepEqual(commands, [
     ['cf build --mode staging', false],
     ['cf d1 migrations apply new', true],
-    ['cf deploy --prebuilt --no-provision', true],
+    ['cf deploy --prebuilt --no-provision --force', true],
   ]);
   assert.deepEqual(config.env.DB, { type: 'd1', id: 'new' });
   assert.ok(calls.includes('POST /d1/database'));
@@ -68,6 +69,21 @@ test('reuses the database that already exists', async () => {
   await inProject({ name: 'app', env: { DB: { type: 'd1', name: 'app-db' } } }, () => host.deploy('app', 'production'));
   assert.equal(commands[1][0], 'cf d1 migrations apply known');
   assert.ok(!calls.includes('POST /d1/database'));
+});
+
+test('never replaces a secret of the dashboard, and stops before the database', async () => {
+  const env = { DB: { type: 'd1', name: 'app-db' }, CODE: { type: 'text', value: 'x' } };
+  const account = { scripts: ['app'], secrets: ['CODE'] };
+  const { host, commands, calls } = fakeAccount(account);
+  await assert.rejects(inProject({ name: 'app', env }, () => host.deploy('app', 'production')), /secret of the dashboard: CODE/);
+  assert.deepEqual(commands.map(([command]) => command), ['cf build --mode production'], 'no migration, no deployment');
+  assert.ok(!calls.includes('POST /d1/database'));
+
+  // A secret that the code only declares, or does not mention, is kept.
+  for (const kept of [{ CODE: { type: 'secret' } }, {}]) {
+    const { result } = await inProject({ name: 'app', env: kept }, () => fakeAccount(account).host.deploy('app', 'production'));
+    assert.equal(result, 'https://app.me.workers.dev');
+  }
 });
 
 test('refuses to overwrite another application', async () => {
