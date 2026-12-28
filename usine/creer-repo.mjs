@@ -1,11 +1,10 @@
 // Creates and sets up the repository of a project. Every step can run twice: after a failure, just start again.
 
+import { creerCle } from './cle.mjs';
 import { lireModele } from './modele.mjs';
 
 /** Only repositories with this topic belong to the factory. Agents cannot set it: it takes the owner's rights. */
 export const MARQUE = 'equipe-agents';
-
-const ACTIONS = 15368; // GitHub's own identifier for GitHub Actions, the only accepted source of the checks.
 
 export const ETIQUETTES = [
   ['proposition', 'c5def5', 'Idée à valider'],
@@ -14,34 +13,22 @@ export const ETIQUETTES = [
   ['bloqué', 'cf222e', 'Il manque une décision ou un accès'],
 ];
 
+/** Kept apart: the key of the gate gets around the first rule, and nothing gets around the others. */
 export const REGLES = [
   {
-    name: 'Protéger main',
+    name: 'Seule la porte écrit dans main',
     target: 'branch',
     enforcement: 'active',
     conditions: { ref_name: { include: ['~DEFAULT_BRANCH'], exclude: [] } },
-    rules: [
-      { type: 'deletion' },
-      { type: 'non_fast_forward' },
-      {
-        type: 'pull_request',
-        parameters: {
-          allowed_merge_methods: ['squash'],
-          required_approving_review_count: 0,
-          require_code_owner_review: true,
-          dismiss_stale_reviews_on_push: true,
-          require_last_push_approval: false,
-          required_review_thread_resolution: false,
-        },
-      },
-      {
-        type: 'required_status_checks',
-        parameters: {
-          strict_required_status_checks_policy: false,
-          required_status_checks: ['ci / ci', 'porte'].map((context) => ({ context, integration_id: ACTIONS })),
-        },
-      },
-    ],
+    bypass_actors: [{ actor_type: 'DeployKey', actor_id: null, bypass_mode: 'always' }],
+    rules: [{ type: 'update' }],
+  },
+  {
+    name: 'Protéger l’historique de main',
+    target: 'branch',
+    enforcement: 'active',
+    conditions: { ref_name: { include: ['~DEFAULT_BRANCH'], exclude: [] } },
+    rules: [{ type: 'deletion' }, { type: 'non_fast_forward' }],
   },
   {
     name: 'Protéger les versions',
@@ -51,6 +38,8 @@ export const REGLES = [
     rules: [{ type: 'deletion' }, { type: 'update' }],
   },
 ];
+
+const CLE = 'porte';
 
 /**
  * @param {object} outils   github: signed in as the owner, agents: as the agents' account, hebergeur: the host.
@@ -104,6 +93,14 @@ export async function creerRepo({ github, agents, hebergeur }, demande) {
     for (const [name, value] of Object.entries(secrets)) github.secret(repo, environment, name, value);
   }
   for (const [name, value] of Object.entries(demande.variables)) github.variable(repo, name, value);
+
+  // A new key each time: the secret half of an older one cannot be read back.
+  const { publique, privee } = creerCle();
+  for (const { id, title } of github.api('GET', `repos/${repo}/keys`)) {
+    if (title === CLE) github.api('DELETE', `repos/${repo}/keys/${id}`);
+  }
+  github.api('POST', `repos/${repo}/keys`, { title: CLE, key: publique, read_only: false });
+  github.secret(repo, 'porte', 'CLE_PORTE', privee);
 
   const regles = github.api('GET', `repos/${repo}/rulesets`);
   for (const regle of REGLES) {

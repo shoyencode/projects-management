@@ -25,7 +25,7 @@ test('renders every file of the template', async () => {
 test('the owner must approve the files that hold the rules', async () => {
   const files = await lireModele(VALUES);
   const owned = files.find((file) => file.path === '.github/CODEOWNERS').content;
-  for (const path of ['/.github/', '/scripts/', '/migrations/', '/CLAUDE.md', '/CHANGELOG.md', '/package.json', '/specs/support.ts']) {
+  for (const path of ['/.github/', '/conditions.json', '/scripts/', '/migrations/', '/CLAUDE.md', '/CHANGELOG.md', '/package.json', '/specs/support.ts']) {
     assert.match(owned, new RegExp(`^${path.replace(/[.*]/g, '\\$&')} @someone$`, 'm'));
   }
 });

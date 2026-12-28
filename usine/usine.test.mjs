@@ -28,6 +28,7 @@ function outils({ github = {}, commentaires = [], sauvegardes = [] } = {}) {
     github: fauxGitHub({
       [`GET ${REPO}/labels.*`]: [{ name: 'bug' }],
       [`GET ${REPO}/rulesets`]: [],
+      [`GET ${REPO}/keys`]: [{ id: 3, title: 'porte' }, { id: 4, title: 'autre' }],
       [`GET ${REPO}/environments/.*/deployment-branch-policies`]: { branch_policies: [] },
       [`GET ${REPO}/git/ref/heads/main`]: { object: { sha: 'vide' } },
       [`POST ${REPO}/git/(trees|commits)`]: { sha: 'nouveau' },
@@ -92,13 +93,14 @@ test('never shows a secret in an answer', async () => {
 
 test('can run again on its own repository, without rewriting the files', async () => {
   const essai = outils({
-    github: { [`GET ${REPO}`]: { homepage: 'https://github.com/owner/usine/issues/4' }, [`GET ${REPO}/contents/.*`]: {}, [`GET ${REPO}/rulesets`]: [{ id: 5, name: 'Protéger main' }] },
+    github: { [`GET ${REPO}`]: { homepage: 'https://github.com/owner/usine/issues/4' }, [`GET ${REPO}/contents/.*`]: {}, [`GET ${REPO}/rulesets`]: [{ id: 5, name: 'Seule la porte écrit dans main' }] },
   });
   await traiter(demande, essai, contexte);
   const actions = essai.github.actions();
   assert.ok(!actions.includes('POST user/repos'));
   assert.ok(!actions.includes(`PATCH ${REPO}/git/refs/heads/main`));
   assert.ok(actions.includes(`PUT ${REPO}/rulesets/5`));
+  assert.deepEqual(actions.filter((action) => action.startsWith('DELETE')), [`DELETE ${REPO}/keys/3`], 'replaces its own key only');
 });
 
 test('refuses the name of another project', async () => {
@@ -162,10 +164,17 @@ test('only deletes an application for the owner, after a backup', async () => {
   assert.deepEqual(essai.github.appels.at(-1).body, { archived: true });
 });
 
-test('main can only change through the gate', () => {
-  const [main] = REGLES;
-  assert.equal(main.bypass_actors, undefined);
-  const parametres = Object.fromEntries(main.rules.map(({ type, parameters }) => [type, parameters]));
-  assert.equal(parametres.pull_request.require_code_owner_review, true);
-  assert.deepEqual(parametres.required_status_checks.required_status_checks.map(({ context, integration_id }) => [context, integration_id]), [['ci / ci', 15368], ['porte', 15368]]);
+test('gives the gate its own key, and nobody else can change main', async () => {
+  const essai = outils();
+  await traiter(demande, essai, contexte);
+  const { body: cle } = essai.github.appels.find(({ method, path }) => method === 'POST' && path === `${REPO}/keys`);
+  const { body: secret } = essai.github.appels.find(({ path }) => path === 'owner/plantes/porte/CLE_PORTE');
+  assert.match(cle.key, /^ssh-ed25519 AAAAC3NzaC1lZDI1NTE5/);
+  assert.equal(cle.read_only, false);
+  assert.match(secret, /BEGIN PRIVATE KEY/);
+  assert.doesNotMatch(JSON.stringify(essai.local.appels), /PRIVATE KEY/);
+
+  const [porte, historique] = REGLES;
+  assert.deepEqual([porte.rules, porte.bypass_actors.map(({ actor_type }) => actor_type)], [[{ type: 'update' }], ['DeployKey']]);
+  assert.equal(historique.bypass_actors, undefined);
 });

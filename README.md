@@ -41,12 +41,18 @@ Le script te guide en 6 étapes et reprend là où tu t'es arrêté. `-Etat` mon
 
 ## Ce qui se passe pour le code
 
-1. Chaque travail arrive dans une PR. La CI la vérifie, puis la porte applique ses règles et Claude la relit.
+1. Chaque travail arrive dans une PR. La porte applique ses règles, vérifie elle-même les conditions de réussite du projet, puis Claude relit.
 2. Un changement ordinaire fusionne seul et part en préproduction.
 3. Un changement sensible (connexion, données, argent, dépendances, règles des agents, plus de 400 lignes) attend ton bouton « Approve » dans GitHub. Une nouvelle version en production aussi.
-4. Pour un nouveau projet, tout attend d'abord ton accord. La fusion automatique s'active ensuite, dans `reglages.json`.
+4. Pour un nouveau projet, tout attend d'abord ton accord. Tu demandes la fusion automatique quand tu es prêt.
 
-**Limite à connaître.** Ces verrous arrêtent les erreurs et les raccourcis. Un agent décidé à tricher pourrait encore fabriquer un faux contrôle vert pour un changement ordinaire : GitHub ne permet pas de l'empêcher sur un compte personnel. Les fichiers sensibles, eux, exigent toujours ton « Approve ».
+## Les conditions de réussite
+
+Chaque repo a un fichier `conditions.json` : les commandes qui doivent réussir, le nombre de lignes avant de te demander, et si la fusion est automatique. Pour en ajouter une, demande-la au coordinateur, par exemple « exige que la page d'accueil de X se charge en moins de 2 secondes ». Le changement attend ton « Approve ».
+
+Un agent ne peut ni contourner ce fichier ni inventer un résultat : la porte lit la version de `main`, lance les commandes elle-même, et possède seule la clé qui permet de modifier `main`.
+
+**Limite à connaître.** Un agent peut encore écrire du mauvais code ou un test qui ne prouve rien. Il ne peut plus le cacher : tout passe par la relecture de Claude, qui peut se tromper.
 
 ## Supprimer une application
 

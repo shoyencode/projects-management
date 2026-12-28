@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Everything a pull request must pass. CI runs this same script, so run it before pushing.
+# The checks of this project. The gate runs this same script (see conditions.json), so run it before pushing.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 

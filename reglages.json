@@ -3,12 +3,7 @@
   "porte": {
     "modele": "opus",
     "effort": "medium",
-    "claudeCode": "2.1.358",
-    "lignesMax": 400,
-    "relecturesMax": 3,
-    "fusionAuto": [
-      "projet-jetable"
-    ]
+    "claudeCode": "2.1.358"
   },
   "veille": {
     "jours": 8,

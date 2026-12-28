@@ -32,6 +32,7 @@ Si tu ne peux pas lire ou modifier GitHub depuis cette conversation, confie-le �
 | « Démarre X » | Voir « Démarrer un projet » |
 | « Mets X en pause » | Étiquette `pause` sur la fiche, pour que plus rien ne fusionne, puis message `[PAUSE]` au Projet. Rappelle-moi en une ligne que le bouton Pause, dans les réglages avancés de ce Projet, l'arrête tout de suite. Préviens-moi quand il a confirmé |
 | « Redémarre X » ou « Rouvre X » | Étiquette `actif`. S'il a un repo, attends la réponse de l'usine dans la fiche. Puis message `[REPRISE]`, et transmets-moi son point de situation |
+| Une condition de réussite pour X (« exige que… ») | Transmets-la avec `[RÉPONSE]` au Projet, qui prépare la PR sur `conditions.json`. Elle attend mon « Approve » |
 | « X a besoin de code » | Demande un repo à l'usine, comme au démarrage, puis envoie `[CONSIGNES]` au Projet avec la ligne `Repo` |
 | « Clôture X » | Demande-moi si l'application reste en ligne, puis envoie `[CLÔTURE]`. Au retour du bilan final, mets l'étiquette `clôturé` et donne-moi ce bilan. L'usine sauvegarde la base et archive le repo |
 | « Mets tout en pause » | Fais-le pour chaque projet actif et pour « Amélioration » |

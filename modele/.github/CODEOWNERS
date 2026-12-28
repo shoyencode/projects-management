@@ -12,7 +12,9 @@
 /CLAUDE.md @{{proprietaire}}
 /package.json @{{proprietaire}}
 /package-lock.json @{{proprietaire}}
+/conditions.json @{{proprietaire}}
 /projet.json @{{proprietaire}}
 /biome.json @{{proprietaire}}
 /tsconfig*.json @{{proprietaire}}
-/*.config.ts @{{proprietaire}}
+/*.config.* @{{proprietaire}}
+/.* @{{proprietaire}}
