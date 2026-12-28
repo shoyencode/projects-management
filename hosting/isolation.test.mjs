@@ -143,6 +143,13 @@ test('puts the staging online: database, application, then the announcement', as
   assert.ok(gh.some((line) => line.includes('issues/7/comments') && line.includes('On staging: https://app-staging.me.workers.dev')), gh.join('\n'));
 });
 
+test('puts a scheduled task online with its application', async () => {
+  const triggers = [{ type: 'scheduled', schedule: '17 3 * * *' }];
+  const { results, deployed } = await deploy({ changes: { triggers } });
+  assert.equal(results.errors, undefined);
+  assert.deepEqual(deployed.map((config) => config.triggers), [triggers]);
+});
+
 test('ships the approved version to production, with its own notes and migrations', async () => {
   const { results, approved, deployed, migrated, gh } = await deploy({ target: 'production' });
   assert.equal(results.errors, undefined);
@@ -188,6 +195,8 @@ for (const [what, changes, files] of [
   ['a link to another application', { env: { SHOP: { type: 'worker', worker: 'shop' } } }],
   ['logs sent to another application', { tailConsumers: [{ worker: 'shop' }] }],
   ['the address of another application', { domains: ['shop.example'] }],
+  ['a route on the address of another application', { triggers: [{ type: 'scheduled', schedule: '17 3 * * *' }, { type: 'fetch', pattern: 'shop.example/*' }] }],
+  ['the messages of another application', { triggers: [{ type: 'queue', name: 'shop' }] }],
   ['a setting that nobody reviewed', { observability: { enabled: true, logs: { destinations: ['shop'] } } }],
   ['a file outside of the build', { manifest: { type: 'partial', mainModule: 'index.js', modules: { '../../../shop': { type: 'text' } } } }],
   ['another account', {}, { 'result/config.json': { settings: { accountId: 'shop' }, buildContext: { isPreview: false, mode: 'staging' } } }],
