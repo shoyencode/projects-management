@@ -1,0 +1,91 @@
+name: essai-usine
+
+# One-off check before the factory is built: can its restricted token do everything the plan needs?
+# It works on "projet-jetable", the throwaway repository that the next tests will also use.
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  essai:
+    if: github.actor == github.repository_owner # The agents' account can start workflows too.
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    environment: usine
+    steps:
+      - name: Try each right of the factory token
+        env:
+          GH_TOKEN: ${{ secrets.JETON_USINE }}
+          AGENTS_TOKEN: ${{ secrets.JETON_AGENTS }}
+          AGENTS: ${{ vars.COMPTE_AGENTS }}
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          repo="$OWNER/projet-jetable"
+          branch="essai-$GITHUB_RUN_NUMBER"
+          failures=0
+
+          try() {
+            local label=$1 output
+            shift
+            if output=$("$@" 2>&1); then
+              echo "OK      $label"
+            else
+              echo "REFUSED $label: $output"
+              failures=$((failures + 1))
+            fi
+          }
+
+          put_file() { # <branch> <path> <content>
+            local sha
+            sha=$(gh api "repos/$repo/contents/$2?ref=$1" --jq .sha 2>/dev/null) || sha=
+            gh api -X PUT "repos/$repo/contents/$2" -f branch="$1" -f message="chore: add $2" \
+              -f content="$(printf '%s' "$3" | base64 -w0)" ${sha:+-f sha="$sha"}
+          }
+          create_repo() {
+            gh api "repos/$repo" --silent 2>/dev/null ||
+              gh api user/repos -f name=projet-jetable -F private=true -F auto_init=true -f description='Essais de l’usine, à archiver'
+          }
+          open_pull_request() {
+            gh api "repos/$repo/git/refs" -f ref="refs/heads/$branch" -f sha="$(gh api "repos/$repo/commits/main" --jq .sha)" &&
+              put_file "$branch" "$branch.md" 'Essai' &&
+              gh api "repos/$repo/pulls" -f title="Essai $GITHUB_RUN_NUMBER" -f head="$branch" -f base=main
+          }
+          add_ruleset() {
+            gh api "repos/$repo/rulesets" --input - <<< "{\"name\":\"$branch\",\"target\":\"branch\",\"enforcement\":\"disabled\",\"conditions\":{\"ref_name\":{\"include\":[\"~DEFAULT_BRANCH\"],\"exclude\":[]}},\"rules\":[{\"type\":\"deletion\"}]}"
+          }
+          add_agents() {
+            local id
+            id=$(gh api -X PUT "repos/$repo/collaborators/$AGENTS" --jq .id) || return 1
+            [ -z "$id" ] || GH_TOKEN=$AGENTS_TOKEN gh api -X PATCH "user/repository_invitations/$id"
+          }
+          add_environment() {
+            gh api -X PUT "repos/$repo/environments/production" --silent && gh secret set ESSAI --repo "$repo" --env production --body essai
+          }
+          run_workflow() { # GitHub needs a moment to register a new workflow.
+            for _ in 1 2 3 4 5; do
+              sleep 3
+              gh api -X POST "repos/$repo/actions/workflows/essai.yml/dispatches" -f ref=main && return 0
+            done
+            return 1
+          }
+          archive_and_reopen() {
+            gh api -X PATCH "repos/$repo" -F archived=true --silent && gh api -X PATCH "repos/$repo" -F archived=false --silent
+          }
+
+          echo "Expiration: $(gh api -i user | grep -i '^github-authentication-token-expiration:' || echo none)"
+          try 'create a private repository' create_repo
+          try 'write a workflow file' put_file main .github/workflows/essai.yml $'on: workflow_dispatch\njobs:\n  essai:\n    runs-on: ubuntu-slim\n    steps:\n      - run: echo ok\n'
+          try 'open a pull request' open_pull_request
+          try 'open a labelled issue' gh api "repos/$repo/issues" -f title="$branch" -f 'labels[]=essai'
+          try 'change settings' gh api -X PATCH "repos/$repo" -F delete_branch_on_merge=true --silent
+          try 'set a variable' gh variable set ETAT --repo "$repo" --body actif
+          try 'create an environment and its secret' add_environment
+          try 'create a ruleset' add_ruleset
+          try 'enable vulnerability alerts' gh api -X PUT "repos/$repo/vulnerability-alerts"
+          try 'invite the agents and accept' add_agents
+          try 'start a workflow' run_workflow
+          try 'archive, then reopen' archive_and_reopen
+          try 'read the GitHub usage' gh api "users/$OWNER/settings/billing/usage" --silent
+          [ "$failures" -eq 0 ]
