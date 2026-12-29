@@ -25,7 +25,6 @@ export function fakeGitHub(routes = {}) {
     },
     secret: (repo, environment, name, value) => calls.push({ method: 'SECRET', path: `${repo}/${environment}/${name}`, body: value }),
     variable: (repo, name, value) => calls.push({ method: 'VARIABLE', path: `${repo}/${name}`, body: value }),
-    release: (repo, { tag, files }) => calls.push({ method: 'RELEASE', path: `${repo}/${tag}`, body: files }),
     /** What was asked, as "METHOD path", limited to what changes something. */
     actions: () => calls.filter(({ method }) => method !== 'GET').map(({ method, path }) => `${method} ${path}`),
   };

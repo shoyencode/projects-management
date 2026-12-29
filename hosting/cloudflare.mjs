@@ -58,6 +58,7 @@ export function create(env, { fetch = globalThis.fetch, execute = run, wait = pa
     secrets: { CLOUDFLARE_API_TOKEN: env.CLOUDFLARE_API_TOKEN },
     variables: { CLOUDFLARE_ACCOUNT_ID: env.CLOUDFLARE_ACCOUNT_ID },
     address,
+    undoRemoval: 'For 7 days, Cloudflare can bring a deleted database back with its id: https://developers.cloudflare.com/api/resources/d1/subresources/database/methods/undelete/',
 
     async checkName(name) {
       const taken = (await api('GET', '/workers/scripts')).map(({ id }) => id).filter((id) => applications(name).includes(id));
@@ -102,32 +103,16 @@ export function create(env, { fetch = globalThis.fetch, execute = run, wait = pa
       }
     },
 
-    async backUp(name) {
-      const files = [];
-      for (const { uuid, name: id } of await databasesOf(name)) {
-        let state = await api('POST', `/d1/database/${uuid}/export`, { output_format: 'polling' });
-        for (let attempt = 1; state.status !== 'complete'; attempt += 1) {
-          if (state.status === 'error' || attempt === 60) throw new Error(`Backup of ${id} impossible: ${state.error ?? 'it took too long'}`);
-          await wait(2);
-          state = await api('POST', `/d1/database/${uuid}/export`, { output_format: 'polling', current_bookmark: state.at_bookmark });
-        }
-        const file = join(tmpdir(), `${id}.sql`);
-        const response = await fetch(state.result.signed_url);
-        const content = response.ok ? await response.text() : '';
-        if (!content.trim()) throw new Error(`Backup of ${id} impossible: the file is empty or refused (${response.status}).`);
-        await writeFile(file, content);
-        files.push(file);
-      }
-      return files;
-    },
-
     async remove(name) {
       const online = (await api('GET', '/workers/scripts')).map(({ id }) => id);
       const removed = applications(name).filter((id) => online.includes(id));
       for (const id of removed) await api('DELETE', `/workers/scripts/${id}?force=true`);
       const databases = await databasesOf(name);
+      const deleted = databases.map(({ name: id, uuid }) => `${id} (id ${uuid})`);
+      // Without its id, Cloudflare cannot bring a database back: keep it in the log, even if a deletion fails halfway.
+      if (deleted.length > 0) console.log(`Databases to delete: ${deleted.join(', ')}`);
       for (const { uuid } of databases) await api('DELETE', `/d1/database/${uuid}`);
-      return [...removed, ...databases.map((found) => found.name)];
+      return [...removed, ...deleted];
     },
   };
 }
