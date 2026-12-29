@@ -9,6 +9,7 @@ const pr = (changes) => ({
   description: DESCRIPTION,
   pendingBefore: [],
   pendingAfter: [],
+  tests: [],
   codeowners: CODEOWNERS,
   robot: false,
   maxLines: 400,
@@ -48,6 +49,35 @@ test('treats every file of specs/ but the waiting list as a test, which waits fo
   }
   const ordinary = [['specs/a.spec.ts', 'specs/pending.json', 'docs/PRODUCT.md'], ['src/App.tsx', 'specs/pending.json']];
   for (const paths of ordinary) assert.deepEqual(examine(pr({ files: files(...paths) })), { refusals: [], sensitive: [] });
+});
+
+test('refuses an acceptance test that uses a file from outside specs/, which could change along with the code', () => {
+  const refusals = (content, path = 'specs/a.spec.ts') => examine(pr({ tests: [{ path, content }] })).refusals;
+  for (const content of [
+    "import { title } from '../docs/home';",
+    "// @ts-ignore\nimport '../src/title.js';",
+    'const { title } = await import(`../src/${name}`);',
+    "import title from './../src/title';",
+    "import root from '..';",
+    "const file = '../docs/title.txt';",
+    "readFileSync(new URL('../docs/title.txt', import.meta.url));",
+    "import app from '../app.json.ts';",
+  ]) assert.match(refusals(content)[0], /only use packages/, content);
+  assert.equal(refusals("import '../../docs/home';", 'specs/pages/films.ts').length, 1);
+
+  for (const content of [
+    "import app from '../app.json' with { type: 'json' };",
+    "import { test } from './support';\nimport AxeBuilder from '@axe-core/playwright';",
+    "page.getByText('Name').locator('..').locator('../..');",
+    "await expect(page.getByText('...')).toBeVisible();",
+  ]) assert.deepEqual(refusals(content), [], content);
+  assert.deepEqual(refusals("import '../support';\nimport '../../app.json';", 'specs/pages/a.spec.ts'), []);
+
+  assert.match(examine(pr({ tests: [{ path: 'specs/a.spec.ts' }] })).refusals[0], /not a link/);
+});
+
+test('refuses the file that npm would read instead of the lock file', () => {
+  assert.match(examine(pr({ files: files('npm-shrinkwrap.json') })).refusals[0], /Remove it/);
 });
 
 test('lets code shorten the waiting list, never extend it', () => {

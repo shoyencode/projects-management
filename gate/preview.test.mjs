@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { chmod, rm } from 'node:fs/promises';
+import { chmod, mkdir, rm, symlink, writeFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import { createRepository, writeList } from '../testing/pending-repository.mjs';
 import { readAfterMerge } from './preview.mjs';
@@ -45,5 +45,16 @@ test('only reads a normal file, in a normal folder', async (t) => {
 });
 
 test('a list that main deleted is empty', async (t) => {
-  assert.deepEqual(await preview(t, () => {}, (at) => rm(at('specs', 'pending.json'))), { normal: true, content: '' });
+  assert.deepEqual(await preview(t, () => {}, (at) => rm(at('specs', 'pending.json'))), { normal: true, content: '', tests: [] });
+});
+
+test('gives the programs and the links of specs/', async (t) => {
+  const { tests } = await preview(t, async (at) => {
+    await mkdir(at('specs', 'pages'));
+    await writeFile(at('specs', 'pages', 'é.spec.ts'), 'one');
+    await writeFile(at('specs', 'help.mjs'), 'two');
+    await writeFile(at('specs', 'picture.png'), 'three');
+    await symlink('../docs/home.ts', at('specs', 'home.spec.ts'));
+  });
+  assert.deepEqual(tests, [{ path: 'specs/help.mjs', content: 'two' }, { path: 'specs/home.spec.ts' }, { path: 'specs/pages/é.spec.ts', content: 'one' }]);
 });

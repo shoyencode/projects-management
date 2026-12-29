@@ -5,8 +5,8 @@ cd "$(dirname "$0")/.."
 
 npx biome ci .
 npm run build
-npm test
 rm -rf .cloudflare/state # The acceptance tests start from an empty database.
 npm run db
-npm run specs
+npm run specs # Before the unit tests: their code runs with access to every file, these tests included.
+npm test
 npm audit --omit=dev --audit-level=critical

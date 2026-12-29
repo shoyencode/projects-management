@@ -58,6 +58,8 @@ For code, "Approve" is the only agreement that counts: it comes from the owner's
 4. **Merge.** With a key that only the gate holds. A rule refuses every other way to write to `main`, even for the owner.
 5. **Deployment.** Staging at every merge, production when a version is approved. A first job builds the project without any secret. A second one checks this build, then puts it online without running anything of the project. The result is announced in the pull request, then by the coordinator.
 
+In step 3, the acceptance tests run before the unit tests, whose code can change any file on that machine. They only use packages, `app.json` and files of `specs/`: the gate refuses the others by name, but it only sees a relative path written out in full.
+
 A release to production does not copy the database, because the releases of a public repository can be downloaded by anyone. Going back relies on [Time Travel](https://developers.cloudflare.com/d1/reference/time-travel/) of Cloudflare D1: any minute of the last 7 days on the free plan, 30 days on the paid one. For the same reason, closing a project or deleting an application makes no copy either.
 
 The host and the database are replaceable modules, chosen in `settings.json`. Changing the kind of database would still be real work: this separation reduces it, it does not remove it.

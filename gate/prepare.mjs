@@ -40,6 +40,7 @@ export async function prepare(number, { github, repository, state, url, readAfte
     description: pr.body ?? '',
     pendingBefore: JSON.parse(content(PENDING, base) || '[]'),
     pendingAfter: JSON.parse(pending.content || '[]'),
+    tests: pending.tests ?? [],
     codeowners: content('.github/CODEOWNERS', base),
     robot: pr.user.login === 'dependabot[bot]',
     maxLines: conditions.maxLines,

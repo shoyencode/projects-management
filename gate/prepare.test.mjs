@@ -17,7 +17,7 @@ async function replace(path, target) {
   await symlink(target, path);
 }
 
-async function run({ pr = {}, files = ['src/App.tsx'], state = 'active', conditions = CONDITIONS, reviews = [], routes = {}, merged = { normal: true, content: '[]' }, readAfterMerge = async () => merged } = {}) {
+async function run({ pr = {}, files = ['src/App.tsx'], state = 'active', conditions = CONDITIONS, reviews = [], routes = {}, merged = { normal: true, content: '[]' }, readAfterMerge = async () => ({ tests: [], ...merged }) } = {}) {
   const github = fakeGitHub({
     ...routes,
     [`GET ${HERE}/pulls/7`]: { state: 'open', draft: false, mergeable: true, body: DESCRIPTION, user: { login: 'agents' }, head: { sha: 'abc' }, base: { ref: 'main' }, ...pr },
@@ -115,6 +115,14 @@ test('refuses a list of pending tests that is a link, or in a linked folder', as
     assert.deepEqual([refused.brief, refused.statuses], [undefined, ['failure']], name);
     assert.match(refused.reviews[0], /must be a normal file/, name);
   }
+});
+
+test('reads the acceptance tests as they would be once merged, on both sides', async (t) => {
+  const outside = (at) => writeFile(at('specs', 'a.spec.ts'), "import { title } from '../docs/home';\n");
+  const { address, base, sha } = await createRepository(t, outside);
+  const refused = await run({ files: ['specs/a.spec.ts'], readAfterMerge: ({ path }) => readAfterMerge({ address, base, sha, path }) });
+  assert.equal(refused.brief, undefined);
+  assert.match(refused.reviews[0], /specs\/a\.spec\.ts uses "\.\.\/docs\/home"/);
 });
 
 test('asks for the owner until automatic merges are on', async () => {
