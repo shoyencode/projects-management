@@ -6,6 +6,7 @@ The report is a single message, in French, short and easy to read on a phone, in
 1. the pull requests that wait for my "Approve", with the link to their "Files changed" page (`/files`), and how many other decisions wait. Right after the report, send a card for each of those decisions, and close its older card;
 2. the state of each project, from its sheet. Point out those that no longer move and propose to pause or close them;
 3. what was delivered this week;
+   For the tool, also list the pull requests whose comment "Watch only" says that they would have merged without me, with their links, and the number of those judged. If none was judged, leave it out;
 4. the proposed improvements and the essentials of the watch;
 5. the consumption: the link https://claude.ai/settings/usage for Claude, and https://github.com/settings/billing for GitHub;
 6. the tokens that expire within 30 days: variables `…_EXPIRES` of `shoyencode/projects-management`;
