@@ -49,7 +49,7 @@ test('only reads a normal file, in a normal folder', async (t) => {
 });
 
 test('a list that main deleted is empty', async (t) => {
-  assert.deepEqual(await preview(t, () => {}, (at) => rm(at('specs', 'pending.json'))), { normal: true, content: '', tests: [] });
+  assert.deepEqual(await preview(t, () => {}, (at) => rm(at('specs', 'pending.json'))), { normal: true, content: '', testsBefore: [], tests: [] });
 });
 
 test('gives the programs and the links of specs/', async (t) => {
@@ -109,7 +109,7 @@ const DESCRIPTION = 'Closes #4\n\n## Verified\nAll.\n\n## Not verified\nNothing.
 async function judge(t, branch, main) {
   const commits = await createRepository(t, branch, main);
   const { files } = await readAfterMerge({ ...commits, path });
-  const { sensitive } = examine({ files, description: DESCRIPTION, pendingBefore: [], pendingAfter: [], tests: [], codeowners: '', robot: false, maxLines: 400 });
+  const { sensitive } = examine({ files, description: DESCRIPTION, pendingBefore: [], pendingAfter: [], testsBefore: [], tests: [], codeowners: '', robot: false, maxLines: 400 });
   return { files, sensitive, ...(await readForReview(commits)) };
 }
 

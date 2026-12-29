@@ -72,12 +72,21 @@ async function withMerge({ address, token, base, sha }, read) {
   }
 }
 
+/** Every program of specs/, and every link there, without content. */
+function readTests(git, tree) {
+  return git('ls-tree', '-r', '-z', tree, '--', 'specs/').split('\0').filter(Boolean).flatMap((entry) => {
+    const path = entry.slice(entry.indexOf('\t') + 1); // A name can hold tabs too.
+    if (!entry.startsWith('100')) return [{ path }];
+    return /\.[cm]?[jt]sx?$/.test(path) ? [{ path, content: git('show', `${tree}:${path}`) }] : [];
+  });
+}
+
 /**
  * A program that opens the file follows links, Git shows where they point: only a normal file, in normal folders, says
  * the same to both.
- * @returns {Promise<{ conflict?: true, normal?: boolean, content?: string, files?: object[], tests?: { path: string, content?: string }[] }>}
+ * @returns {Promise<{ conflict?: true, normal?: boolean, content?: string, files?: object[], testsBefore?: object[], tests?: { path: string, content?: string }[] }>}
  *   content: empty when there is no such file. files: { path, lines, removed }, all that the merge changes.
- *   tests: every program of specs/, and every link there, without content.
+ *   testsBefore, tests: the programs of specs/ on main, and once merged.
  */
 export function readAfterMerge({ path, ...commits }) {
   return withMerge(commits, (git, tree) => {
@@ -88,12 +97,7 @@ export function readAfterMerge({ path, ...commits }) {
       if (!['040000', ''].includes(mode(folder))) return { normal: false, files };
     }
     if (!['100644', ''].includes(mode(path))) return { normal: false, files };
-    const tests = git('ls-tree', '-r', '-z', tree, '--', 'specs/').split('\0').filter(Boolean).flatMap((entry) => {
-      const place = entry.slice(entry.indexOf('\t') + 1); // A name can hold tabs too.
-      if (!entry.startsWith('100')) return [{ path: place }];
-      return /\.[cm]?[jt]sx?$/.test(place) ? [{ path: place, content: git('show', `${tree}:${place}`) }] : [];
-    });
-    return { normal: true, content: mode(path) && git('show', `${tree}:${path}`), tests, files };
+    return { normal: true, content: mode(path) && git('show', `${tree}:${path}`), testsBefore: readTests(git, commits.base), tests: readTests(git, tree), files };
   });
 }
 

@@ -43,7 +43,7 @@ Without a repository, no technical lock stops an agent: these rules are instruct
 |---|---|
 | Outline of a project, start, pause, resume, closing | The owner, in the conversation |
 | Change of the tool: rules, checks, models, hosting, audit method | The owner, in the conversation, then with a click or "Approve" in GitHub |
-| Sensitive code (sign-in, data, money, migrations, dependencies, rules of the agents, files shared by the acceptance tests) and release to production | The owner, with a click in the conversation or "Approve" in GitHub |
+| Sensitive code (sign-in, data, money, migrations, dependencies, outline of the project, rules of the agents, files shared by the acceptance tests, an acceptance test deleted or renamed) and release to production | The owner, with a click in the conversation or "Approve" in GitHub |
 | Deleting an online application or its data | The owner, with a label from their GitHub account |
 | Anything sent, published or paid for outside | The owner, in the conversation |
 | Everything else, staging included | The agents, under the rules of the gate |
@@ -68,7 +68,7 @@ In step 5, the deployment also closes the ways for any file of the server to rea
 
 Step 5 also turns off the address that Cloudflare gives to each version (`previewUrls: false`). Otherwise an earlier version stays online on the current data, with the flaws fixed since. The deployment reads the setting back. It fails if Cloudflare says that it is still on, and only warns, on the pull request, if Cloudflare gives no clear answer.
 
-In step 3, the acceptance tests run before the unit tests, whose code can change any file on that machine. They only use packages, `app.json` and files of `specs/`: the gate refuses the others by name, but it only sees a relative path written out in full.
+In step 3, the acceptance tests run before the unit tests, whose code can change any file on that machine. They only use packages, `app.json` and files of `specs/`: the gate refuses the others by name, but it only sees a relative path written out in full. It also compares the titles of the tests before and after the merge: one that is gone, skipped or put in a comment waits for the owner. Moving a test to another `*.spec.ts` file does not. A test changed under the same title, emptied, or skipped from the inside or with its whole group is left to the review by Claude.
 
 A release to production does not copy the database, because the releases of a public repository can be downloaded by anyone. Going back relies on [Time Travel](https://developers.cloudflare.com/d1/reference/time-travel/) of Cloudflare D1: any minute of the last 7 days on the free plan, 30 days on the paid one. For the same reason, closing a project or deleting an application makes no copy either.
 
