@@ -54,7 +54,7 @@ For code, GitHub only counts an "Approve" from the owner's account. It comes fro
 - a click approves one exact commit, and the checks and rules stay the same. A commit that the owner refused in GitHub cannot be approved by a click;
 - its token is weaker than the one of the factory, and only `main` can use it;
 - GitHub writes to the owner without going through an agent. The email often comes after the merge: it helps to undo, not to prevent;
-- at most 10 clicks in 24 hours. The run, the notice and the review in the pull request keep the record. Agents can delete the run, not the two others.
+- at most 40 clicks in 24 hours, refused ones included: the owner gave about 28 approvals on the busiest day. The run, the notice and the review in the pull request keep the record. Agents can delete the run, not the two others.
 
 ## From a request to production
 

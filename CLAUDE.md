@@ -29,7 +29,7 @@ The tool that runs all the projects of the owner: instructions of the Claude Pro
 - One pull request = one subject, under 400 lines. Every change waits for the owner's approval: a click in the main Project, or "Approve" in GitHub. Never start `approve.yml`: only the main Project does, after that click.
 - Turn auto-merge on (squash) for a pull request that you open here, right after opening it and before asking for the approval. This is the only step towards a merge that you may take: never approve, never merge, never push to `main`. First read `rules/branches/main` with `gh api`: without a required approval of the code owner, a new one after a push, and the check `ci`, leave auto-merge off and report it.
 - If GitHub refuses to turn auto-merge on, leave the merge to the owner and say so.
-- If the owner asks for changes, or if you push after their approval, nothing merges until they approve the last commit. Never dismiss their review. Auto-merge can stay on.
+- If the owner asks for changes, or if you push after their approval, nothing merges until they approve the last commit. Never dismiss their review, except an approval that they take back with « annule ». Auto-merge can stay on.
 - The projects use the tag `stable`, which follows `main` after each merge: a mistake merged here affects every project.
 - A rule and what measures it never change in the same pull request.
 - A word in brackets (`[PAUSE]`…) added to or removed from a file of `projects/` also changes in the others. A test checks it.

@@ -79,12 +79,11 @@ test('refuses anything but the commit of the card, in a repository of the factor
   }
 });
 
-test('does not approve twice, and a review of an older commit or of someone else changes nothing', () => {
-  const twice = setUp({ reviews: [answer('APPROVED')] });
-  assert.equal(receive(twice.tools, title(TOOL), RUN), 'Already approved.');
-  assert.deepEqual(twice.steps, []);
-  for (const review of [answer('CHANGES_REQUESTED', { commit_id: 'b'.repeat(40) }), answer('APPROVED', { user: { login: 'agents' } })]) {
-    assert.match(receive(setUp({ reviews: [review] }).tools, title(TOOL), RUN), /^Approved/);
+test('sends a new approval whatever the earlier ones: the gate may refuse those', () => {
+  for (const review of [answer('APPROVED'), answer('CHANGES_REQUESTED', { commit_id: 'b'.repeat(40) }), answer('APPROVED', { user: { login: 'agents' } })]) {
+    const { tools, steps } = setUp({ reviews: [review] });
+    assert.match(receive(tools, title(TOOL), RUN), /^Approved/);
+    assert.deepEqual(steps, ['notice', 'approve', 'close']);
   }
 });
 

@@ -31,7 +31,6 @@ function check(tools, { repository, number, sha }) {
   if (pr.head.sha !== sha) throw new Error('The pull request has a new commit: it needs a new click.');
   const reviews = readReviews(github, repository, number).filter((review) => review.user?.login === owner && review.commit_id === sha);
   if (hasObjected({ github, repository, number, reviews, owner, agentsAccount })) throw new Error('The owner refused this commit in GitHub: it needs a new one.');
-  return { approved: reviews.some(({ state }) => state === 'APPROVED') };
 }
 
 /** Clicks of the last day, this one included. Deleting runs cannot lower it: their numbers are never used again. */
@@ -56,7 +55,8 @@ export function receive(tools, title, run) {
   const click = readClick(title);
   const count = countToday(tools, run);
   if (count > perDay) throw new Error(`${count} clicks in 24 hours, over the maximum of ${perDay}. Wait, or approve in GitHub.`);
-  if (check(tools, click).approved) return 'Already approved.';
+  // An approval that GitHub already shows is no reason to stop: after a merge of main into the branch, the gate refuses it.
+  check(tools, click);
   const link = `https://github.com/${click.repository}`;
   // GitHub sends this to the owner by email. Written first: without it, nothing is approved.
   const notice = local.api('POST', `repos/${tool}/issues`, {

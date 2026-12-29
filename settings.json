@@ -7,7 +7,7 @@
     "agentsAccount": "shoyenbot"
   },
   "approvals": {
-    "perDay": 10
+    "perDay": 40
   },
   "watch": {
     "days": 8,

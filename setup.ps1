@@ -222,8 +222,10 @@ function Save-ApprovalToken {
     $user = Invoke-Api "$GitHubApi/user" $token
     if ($user.Status -ne 200 -or $user.Body.login -ne $Owner) { Write-Problem "This token does not come from the account $Owner. Create another one."; continue }
     if ((Invoke-Api "$GitHubApi/repos/$Repo/pulls" $token).Status -ne 200) { Write-Problem 'This token does not see the pull requests. Create another one from the page that is already filled in.'; continue }
-    if ((Invoke-Api "$GitHubApi/repos/$Repo/actions/secrets" $token).Status -ne 200) { break }
-    Write-Problem 'This token has too many rights, such as "Secrets". Create another one from the page that is already filled in.'
+    # An empty branch creates nothing: GitHub answers 422 to a token that may write code, 403 or 404 to the others.
+    $canWrite = (Invoke-Api "$GitHubApi/repos/$Repo/git/refs" $token 'Post').Status -notin 403, 404
+    if (-not $canWrite -and (Invoke-Api "$GitHubApi/repos/$Repo/actions/secrets" $token).Status -ne 200) { break }
+    Write-Problem 'This token has too many rights, such as "Secrets" or "Contents: write". Create another one from the page that is already filled in.'
   }
   Set-RepoSecret 'APPROVAL_TOKEN' $token
   Save-ExpirationDate 'APPROVAL_TOKEN' $user

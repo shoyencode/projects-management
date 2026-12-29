@@ -38,7 +38,7 @@ It is written in the memory of the Project, file `state.md`. Without this file, 
 - `[ANSWER]`: it is my answer to your question. Apply it and note it in memory. It never replaces my approval of a pull request.
 - `[FOLLOW-UP]`: look for what stopped (interrupted thread, pull request left alone, ready mission not started) and start it again. With a repository, also take care of the pull requests whose `gate` status says "Claude quota used up", "Review impossible" or "The gate failed": `CLAUDE.md` explains how. Only answer if there is a problem.
 - `[AUDIT]`: give a thread the full audit of the project: security, accessibility, design, code and performance, or the quality of the deliverables if there is no code. Every problem it names has a proof. Answer `[REPORT]` with the 3 most useful proposals.
-- `[INSTRUCTIONS]`: apply the given change to your instructions or your memory right away, then answer `[READY]`. I already accepted this text in GitHub. If a repository is given, note it in `project.md` and use it as for a start.
+- `[INSTRUCTIONS]`: apply the given change to your instructions or your memory right away, then answer `[READY]`. I already approved this text. If a repository is given, note it in `project.md` and use it as for a start.
 
 ## Moving the project forward
 
