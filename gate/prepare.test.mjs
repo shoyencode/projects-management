@@ -11,15 +11,25 @@ import { readAfterMerge } from './preview.mjs';
 const HERE = 'repos/owner/app';
 const DESCRIPTION = 'Closes #4\n\n## Verified\nEverything.\n\n## Not verified\nNothing.\n';
 const CONDITIONS = { commands: ['npm run check'], maxLines: 400, maxReviews: 3, autoMerge: true };
-const write = (value) => Buffer.from(typeof value === 'string' ? value : JSON.stringify(value));
+const write = (value) => (Buffer.isBuffer(value) ? value : Buffer.from(typeof value === 'string' ? value : JSON.stringify(value)));
 const hash = (bytes) => createHash('sha1').update(`blob ${bytes.length}\0`).update(bytes).digest('hex');
-/** What GitHub answers for a file, seen on the real one on 2026-12-29: from 1 MiB on, it gives no content. */
+const objects = new Map(); // What Git holds, by hash.
+const store = (value) => {
+  const bytes = write(value);
+  objects.set(hash(bytes), { encoding: 'base64', content: bytes.toString('base64') });
+  return hash(bytes);
+};
+/** What GitHub answers for a file, seen on the real one on 2026-12-29: no content from 1 MiB on, and what is not UTF-8 replaced. */
 const encode = (value) => {
   const bytes = write(value);
   const small = bytes.length < 2 ** 20;
-  return { type: 'file', size: bytes.length, sha: hash(bytes), encoding: small ? 'base64' : 'none', content: small ? bytes.toString('base64') : '' };
+  return { type: 'file', size: bytes.length, sha: store(bytes), encoding: small ? 'base64' : 'none', content: small ? Buffer.from(bytes.toString()).toString('base64') : '' };
 };
-const blob = (value) => ({ [`GET ${HERE}/git/blobs/${hash(write(value))}`]: { encoding: 'base64', content: write(value).toString('base64') } });
+/** For a link: at most the first 1 MiB of the target, the size of that part, and the hash of the link. */
+const encodeLink = (name, target) => {
+  const start = write(target).subarray(0, 2 ** 20);
+  return { type: 'file', size: start.length, sha: store(name), encoding: 'base64', content: start.toString('base64') };
+};
 
 async function replace(path, target) {
   await rm(path);
@@ -40,6 +50,7 @@ async function run({ pr = {}, files = ['src/App.tsx'], state = 'active', conditi
     [`GET ${HERE}/contents/conditions.json\\?ref=base`]: encode(conditions),
     [`GET ${HERE}/contents/.github/CODEOWNERS\\?ref=base`]: encode('/package.json @owner\n/conditions.json @owner\n'),
     [`GET ${HERE}/pulls/7/reviews.*`]: reviews,
+    [`GET ${HERE}/git/blobs/.*`]: (path) => objects.get(path.split('/').at(-1)),
   });
   const { result, brief } = await prepare(7, { github, repository: 'owner/app', state, url: 'https://example.com', readAfterMerge });
   const sent = (path) => github.calls.filter((call) => call.method === 'POST' && call.path === `${HERE}/${path}`).map(({ body }) => body);
@@ -173,7 +184,7 @@ const PADDING = ' '.repeat(2 ** 20);
 const RESERVED = `${'#'.repeat(2 ** 20)}\n/src/ @owner\n`;
 
 test('reads each file whole, however large', async () => {
-  const at = (path, value, ref = 'base') => ({ [`GET ${HERE}/contents/${path}\\?ref=${ref}.*`]: encode(value), ...blob(value) });
+  const at = (path, value, ref = 'base') => ({ [`GET ${HERE}/contents/${path}\\?ref=${ref}.*`]: encode(value) });
   const conditions = JSON.stringify({ ...CONDITIONS, maxLines: 1 }) + PADDING;
   assert.match((await run({ routes: at('conditions.json', conditions) })).brief.sensitive[0], /over the limit of 1/);
   assert.match((await run({ routes: at('.github/CODEOWNERS', RESERVED) })).brief.sensitive[0], /reserved files \(src\/App\.tsx\)/);
@@ -185,13 +196,30 @@ test('reads each file whole, however large', async () => {
 
 test('stops when what GitHub gives is not the whole file', async () => {
   const path = `GET ${HERE}/contents/.github/CODEOWNERS\\?ref=base.*`;
-  const bytes = write(RESERVED);
   const answers = {
-    // For a link to a large file, the real GitHub gives its start, the size of that start, and the hash of the link.
-    'start of a file behind a link': { [path]: { type: 'file', size: 2 ** 20, sha: hash(write('../large')), encoding: 'base64', content: bytes.subarray(0, 2 ** 20).toString('base64') } },
-    'link that leads nowhere': { [path]: { type: 'symlink', size: 8, sha: hash(write('../large')), target: '../large' } },
+    'link to a large file': { [path]: encodeLink('../large', RESERVED) },
+    'link to a small file': { [path]: encodeLink('../small', '/src/ @owner') },
+    'link that leads nowhere': { [path]: { type: 'symlink', size: 8, sha: store('../large'), target: '../large' } },
     'folder': { [path]: [] },
-    'large file cut again': { [path]: encode(RESERVED), [`GET ${HERE}/git/blobs/.*`]: { encoding: 'base64', content: '' } },
+    'large file cut near its end': { [path]: encode(RESERVED), [`GET ${HERE}/git/blobs/${hash(write(RESERVED))}`]: { encoding: 'base64', content: write(RESERVED).subarray(0, -9).toString('base64') } },
+    'large file without content, and a link': { [path]: { ...encode(RESERVED), sha: store('../large') } },
   };
-  for (const [name, routes] of Object.entries(answers)) await assert.rejects(run({ routes }), /CODEOWNERS cannot be read whole/, name);
+  for (const [name, routes] of Object.entries(answers)) await assert.rejects(run({ routes }), /CODEOWNERS on main cannot be read whole/, name);
+});
+
+// Once on main, what the gate cannot read stops every pull request, its own correction included.
+test('reads a list of main that is not in UTF-8, so that it can be corrected', async () => {
+  const file = encode(Buffer.from('["caf\xe9 \xf0\x9f\x98"]', 'latin1'));
+  // The last character is cut in the middle: programs do not all replace it with as many signs.
+  for (const content of [file.content, Buffer.from('["caf\uFFFD \uFFFD\uFFFD\uFFFD"]').toString('base64')]) {
+    const routes = { [`GET ${HERE}/contents/specs/pending.json\\?ref=base`]: { ...file, content } };
+    assert.ok((await run({ files: ['specs/pending.json'], routes, merged: { normal: true, content: '["café"]' } })).brief);
+  }
+});
+
+test('stops a link before it replaces a file that every check reads', async () => {
+  for (const [path, value] of [['conditions.json', CONDITIONS], ['.github/CODEOWNERS', '/src/ @owner']]) {
+    const routes = { [`GET ${HERE}/contents/${path}\\?ref=abc`]: encodeLink('docs/real', value) };
+    await assert.rejects(run({ files: [path], routes }), /in this branch cannot be read whole, or is a link/, path);
+  }
 });

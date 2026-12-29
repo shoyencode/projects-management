@@ -6,6 +6,7 @@ import { pullRequest } from './pr.mjs';
 import { examine } from './rules.mjs';
 
 const PENDING = 'specs/pending.json';
+const LARGE = 2 ** 20;
 const CONFLICT = 'Conflict with main: bring the branch up to date.';
 
 /** @returns {Promise<{ result: string, brief?: object }>} brief: what the next steps need, if they must run. */
@@ -22,11 +23,16 @@ export async function prepare(number, { github, repository, state, url, readAfte
   const content = (path, ref) => {
     const file = github.find(`${here}/contents/${path}?ref=${ref}`);
     if (!file) return '';
-    const { content: text } = file.encoding === 'none' ? github.api('GET', `${here}/git/blobs/${file.sha}`) : file; // From 1 MiB on.
-    const bytes = Buffer.from(text ?? '', 'base64');
-    // Behind a link, GitHub cuts a large file without a word: only the hash tells.
-    if (createHash('sha1').update(`blob ${bytes.length}\0`).update(bytes).digest('hex') !== file.sha) throw new Error(`${path} cannot be read whole, or is a link.`);
-    return bytes.toString();
+    const stop = () => { throw new Error(`${path} ${ref === base ? 'on main' : 'in this branch'} cannot be read whole, or is a link.`); };
+    if (file.type !== 'file') stop();
+    const decode = ({ content: text }) => Buffer.from(text ?? '', 'base64');
+    const whole = decode(github.api('GET', `${here}/git/blobs/${file.sha}`));
+    if (createHash('sha1').update(`blob ${whole.length}\0`).update(whole).digest('hex') !== file.sha) stop();
+    // From 1 MiB on, GitHub gives no content here. For a link, it gives the start of the target, but Git holds its name.
+    // It also replaces what is not UTF-8, perhaps not one for one as Node does.
+    const text = (bytes) => bytes.toString().replace(/\uFFFD+/g, '\uFFFD');
+    if (file.encoding === 'none' ? whole.length < LARGE : text(whole) !== text(decode(file))) stop();
+    return whole.toString();
   };
   const conditions = readConditions(content('conditions.json', base));
   // Neither the list of the branch, which may be older than main, nor GitHub's reading of it, which follows links:
@@ -34,6 +40,8 @@ export async function prepare(number, { github, repository, state, url, readAfte
   const pending = await readAfterMerge({ base, sha, path: PENDING });
   if (pending.conflict) return { result: setStatus('failure', CONFLICT) };
   const { files } = pending;
+  // Once on main, a link here would stop every pull request, its own correction included.
+  for (const path of ['conditions.json', '.github/CODEOWNERS']) if (files.some((file) => file.path === path)) content(path, sha);
   const { refusals, sensitive } = examine({
     files,
     description: pr.body ?? '',
