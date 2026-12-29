@@ -8,6 +8,7 @@ The tool that runs all the projects of the owner: instructions of the Claude Pro
 - `factory/`: creates the repository of a project and applies its state. Started by a label on an issue (`.github/workflows/factory.yml`).
 - `template/`: the first files of every new repository. The words between double braces are filled in by `factory/template.mjs`.
 - `gate/`: the merge gate, in three steps. `prepare.mjs`: fixed rules. Then the job "verify" of `project-gate.yml` runs the conditions of the project (`conditions.json`), without any secret. `decide.mjs`: review by Claude (`reviewer.md`), then the merge with the key of the gate, the only one that can change `main`.
+- `approval/`: sends the approval that the owner gave with a click in the chat. `approval.mjs` holds the 24-hour delay of the tool, the daily maximum and the stop.
 - `hosting/`: one file per host, with the same operations. The job that builds a project has no secret, and the one with the secrets runs nothing of the project. `cloudflare-build.mjs` lists what a build may ask for. `package.json` fixes the version of `cf`, installed by the deployment only.
 - `.github/workflows/project-*.yml`: checks shared by the repositories of all projects.
 - `watch/collect.mjs`: collects the sources, without AI. The result is published in the branch `data`, file `watch/latest.md`.
