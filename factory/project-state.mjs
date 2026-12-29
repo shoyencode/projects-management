@@ -12,31 +12,23 @@ function open(github, repo) {
   return details.archived;
 }
 
-async function backUp({ github, host }, repo, date, notes) {
-  const files = await host.backUp(repo.split('/')[1]);
-  if (files.length === 0) return 'No database to back up.';
-  github.release(repo, { tag: `backup-${date}`, title: `Backup of ${date}`, notes, files });
-  return `Databases backed up in the releases of the repository: ${files.length}.`;
-}
-
-/** Only on the owner's own request: the workflow checks who asked. */
-export async function deleteApp(tools, { repo, date }) {
+/** Only on the owner's own request: `handle` checks who asked. No copy is made: a release would publish it with the repository. */
+export async function deleteApp(tools, { repo }) {
   const archived = open(tools.github, repo);
-  const backup = await backUp(tools, repo, date, 'Databases before the deletion.');
   const deleted = await tools.host.remove(repo.split('/')[1]);
   if (archived) tools.github.api('PATCH', `repos/${repo}`, { archived: true });
-  return `${backup} Deleted: ${deleted.join(', ') || 'nothing, the application was not online'}. The repository stays.`;
+  if (deleted.length === 0) return 'Nothing to delete: the application was not online. The repository stays.';
+  return `Deleted, without a copy: ${deleted.join(', ')}. The repository stays. ${tools.host.undoRemoval}`;
 }
 
-export async function changeState(tools, { repo, state, date }) {
+export async function changeState(tools, { repo, state }) {
   const { github } = tools;
   open(github, repo);
   github.variable(repo, 'STATE', state);
 
   if (state === 'closed') {
-    const backup = await backUp(tools, repo, date, 'Databases when the project was closed.');
     github.api('PATCH', `repos/${repo}`, { archived: true });
-    return `Repository archived, read-only. ${backup} The application stays online.`;
+    return 'Repository archived, read-only. The application and its database stay online.';
   }
   if (state === 'paused') return 'Project paused: nothing merges any more. The application stays online.';
   if (state !== 'active') return `State "${state}" saved.`;

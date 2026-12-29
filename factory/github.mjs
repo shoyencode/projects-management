@@ -33,12 +33,7 @@ export function connect(token) {
     },
     secret: (repo, environment, name, value) => gh(['secret', 'set', name, '--repo', repo, '--env', environment], value),
     variable: (repo, name, value) => gh(['variable', 'set', name, '--repo', repo, '--body', value]),
-    /** Creates a release. Without a commit, it only stores files and is not shown as the latest version. */
-    release: (repo, { tag, title, notes, files = [], commit }) =>
-      gh([
-        ...['release', 'create', tag, '--repo', repo, '--title', title, '--notes', notes],
-        ...(commit ? ['--target', commit] : ['--latest=false']),
-        ...files,
-      ]),
+    /** Creates a release. It never carries a file: anyone can download the releases of a public repository. */
+    release: (repo, { tag, title, notes, commit }) => gh(['release', 'create', tag, '--repo', repo, '--title', title, '--notes', notes, '--target', commit]),
   };
 }

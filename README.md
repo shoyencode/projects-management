@@ -37,7 +37,7 @@ In French, in your own words. For example:
 | « Démarre X » | A Project of the reserve takes over and the agents start |
 | « Mets X en pause » | The agents save their work and stop |
 | « Redémarre X » | It takes stock, then the agents go on |
-| « Clôture X » | Final report, backup of the database, repository read-only. Nothing is deleted |
+| « Clôture X » | Final report, repository read-only. The application and its database stay online |
 | « X a besoin de code » | The project gets a repository, with its protections and its hosting |
 | « Mets tout en pause » | Every project stops, improvement included |
 | « Où en sont mes projets ? » | A table: state, current work, what waits for your answer |
@@ -68,11 +68,13 @@ An agent can neither get around this file nor make up a result: the gate reads t
 
 ## Deleting an application
 
-Add the label `delete-app` to the sheet of the project yourself. The factory backs up the database in the releases of the repository, then deletes the application and the database.
+Add the label `delete-app` to the sheet of the project yourself. The factory deletes the application and its databases, test site included, **without keeping a copy**.
+
+For 7 days, Cloudflare can [bring a deleted database back](https://developers.cloudflare.com/api/resources/d1/subresources/database/methods/undelete/), with the id that the factory writes in the sheet. After that, the data is lost for good. To keep it, [export it](https://developers.cloudflare.com/d1/best-practices/import-export-data/) before adding the label, and never store it in a repository.
 
 ## Getting data back
 
-A release to production keeps no copy of the database. Cloudflare can take it back to any minute of the last 7 days (free plan), but no further. Going back replaces the current data. The steps are in [the documentation of Cloudflare](https://developers.cloudflare.com/d1/reference/time-travel/).
+The tool keeps no copy of any database, neither at a release to production nor when a project is closed. Cloudflare can take a database back to any minute of the last 7 days (free plan), but no further. Going back replaces the current data. The steps are in [the documentation of Cloudflare](https://developers.cloudflare.com/d1/reference/time-travel/).
 
 ## Who you talk to
 
