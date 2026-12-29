@@ -29,6 +29,7 @@ jobs:
       name: factory
       deployment: false
     steps:
+      - run: touch "$RUNNER_TEMP/answers.jsonl" # First: a run that fails before any review has no answer to lose.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false }
       - run: node improvement/second-review/trial.mjs

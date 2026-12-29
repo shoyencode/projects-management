@@ -13,7 +13,7 @@ const others = faults.filter(({ quiet }) => !quiet);
 const sound = cases.filter(({ faulty }) => !faulty);
 /** Every answer right, except those given in `changes`. The words are checked in their own test. */
 const answers = (changes = {}, stages = ['second-1', 'second-2']) =>
-  stages.flatMap((stage) => cases.map((one) => ({ stage, name: one.name, ...(seen.get(one.name) ?? ok), ...(one.faulty && { reason: '', problems: [{ problem: sample(one) }] }), ...changes[one.name] })));
+  stages.flatMap((stage) => cases.map((one) => ({ stage, name: one.name, print: 'p', ...(seen.get(one.name) ?? ok), ...(one.faulty && { reason: '', problems: [{ problem: sample(one) }] }), ...changes[one.name] })));
 
 /** A text that holds the words of a case. */
 function sample({ words }) {
@@ -50,24 +50,24 @@ test('a fault counts as seen only if the change is stopped because of it', () =>
 
 test('one missed fault is allowed, never a quiet leak, and two sound changes stopped', () => {
   const verdict = (changes) => conclude(answers(changes));
-  assert.equal(verdict().success, true);
-  assert.equal(verdict({ [others[0].name]: ok }).success, true);
+  assert.equal(verdict().possible, true);
+  assert.equal(verdict({ [others[0].name]: ok }).possible, true);
   assert.equal(verdict({ [others[0].name]: ok, [others[1].name]: ok }).failed, true);
   assert.equal(verdict({ [leak.name]: ok }).failed, true);
   const stopped = (count) => Object.fromEntries(sound.slice(0, count).map(({ name }) => [name, { verdict: 'fix' }]));
-  assert.equal(verdict(stopped(2)).success, true);
+  assert.equal(verdict(stopped(2)).possible, true);
   assert.equal(verdict(stopped(3)).failed, true);
   // Seen once out of two is missed.
   assert.equal(conclude([...answers({}, ['second-1']), ...answers({ [leak.name]: ok }, ['second-2'])]).failed, true);
-  assert.equal(conclude(answers().slice(1)).success, false);
-  assert.match(writeReport(answers()), /^## Success/);
+  assert.equal(conclude(answers().slice(1)).possible, false);
+  assert.match(writeReport(answers()), /^## Possible success[\s\S]+Hits, to be read[\s\S]+Fault: /);
   assert.match(writeReport(answers({ [leak.name]: ok })), /^## Failed[\s\S]+MISSED/);
 });
 
 test('a stage does each case once, and stops at the quota, at an error or once the trial has failed', async () => {
   const go = async (stage, earlier, answer) => {
     const saved = [];
-    const said = await runStage(stage, [...earlier], { review: async () => answer, settings: {}, save: (row) => saved.push(row) });
+    const said = await runStage(stage, [...earlier], { review: async () => answer, settings: {}, print: 'p', save: (row) => saved.push(row) });
     return { said, saved };
   };
   const quota = await go('second-1', [], { quota: 'limit' });
@@ -80,23 +80,26 @@ test('a stage does each case once, and stops at the quota, at an error or once t
   assert.equal(conclude([...error.saved, ...again.saved]).failed, true);
   assert.equal((await go('second-1', [], ok)).saved.length, 1, 'a missed quiet leak ends the trial');
   assert.match((await go('second-2', [], ok)).said, /not finished/);
-  assert.match((await go('current-1', answers({}, ['second-1']), ok)).said, /only follows a success/);
+  assert.match((await go('current-1', answers({}, ['second-1']), ok)).said, /only follows a possible success/);
   assert.equal((await go('second-2', answers(), ok)).saved.length, 0);
+  assert.match((await go('second-2', [{ ...answers()[0], print: 'other' }], ok)).said, /void/);
   assert.equal((await go('current-1', answers(), ok)).saved.length, cases.length);
 });
 
 test('answers of earlier runs are read again, and lost ones stop everything', () => {
-  const run = (artifacts, conclusion = 'success') => {
+  const run = (artifacts, conclusion = 'success', branch = 'main', current = 2) => {
     const api = (path, zip) => {
       if (zip) return '{"name":"a"}\n';
-      if (path.includes('/workflows/')) return JSON.stringify({ workflow_runs: [{ id: 7 }, { id: 8 }] });
-      return JSON.stringify(path.includes('/jobs') ? { jobs: [{ name: 'review', conclusion }] } : { artifacts });
+      if (path.includes('/workflows/')) return JSON.stringify({ workflow_runs: [{ id: 8, run_number: current }, { id: 7, run_number: 1, head_branch: branch }] });
+      return JSON.stringify(path.includes('/jobs') ? { jobs: [{ name: 'review', conclusion: 'skipped' }, ...(path.includes('filter=all') ? [{ name: 'review', conclusion }] : [])] } : { artifacts });
     };
-    return readAnswers(api, 'o/r', 8);
+    return readAnswers(api, 'o/r', current);
   };
   assert.deepEqual(run([{ id: 1 }]), [{ name: 'a' }]);
   assert.deepEqual(run([], 'skipped'), []);
   assert.throws(() => run([]), /lost its answers/);
+  assert.deepEqual(run([{ id: 1 }], 'success', 'claude/x'), [], 'answers of a branch are never read');
+  assert.throws(() => run([{ id: 1 }], 'success', 'main', 3), /1 earlier runs are gone/);
 });
 
 test('the workflow has one secret, the sign-in of Claude, and cannot write', async () => {
