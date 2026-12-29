@@ -55,23 +55,27 @@ export function create(env, { fetch = globalThis.fetch, execute = run, wait = pa
   }
 
   /**
-   * Fails only when Cloudflare says that the earlier versions are still reachable. Without a clear answer, it only warns:
+   * Fails only when Cloudflare says that the earlier versions are still reachable. Without a clear answer, returns a warning:
    * the application is online, and a passing trouble at Cloudflare must not make a deployment fail.
    */
   async function checkEarlierVersions(id) {
     let reachable;
-    let trouble = 'no clear answer';
+    let trouble = 'the answer does not say';
     for (let attempt = 1; attempt <= 3; attempt += 1) {
       if (attempt > 1) await wait(5);
       try {
-        reachable = (await api('GET', `/workers/scripts/${id}/subdomain`))?.previews_enabled ?? reachable;
+        const state = (await api('GET', `/workers/workers/${id}`))?.subdomain?.previews_enabled;
+        reachable = state ?? reachable;
+        if (state !== true) break; // Off, or an answer that will not change by asking again.
       } catch (error) {
         trouble = error.message;
       }
-      if (reachable === false) return;
     }
+    if (reachable === false) return undefined;
     if (reachable) throw new Error(`Deployed, but the earlier versions of "${id}" are still reachable: Cloudflare kept its preview addresses on.`);
-    console.log(`::warning::Deployed, but nothing confirms that the earlier versions of "${id}" are out of reach (${trouble}).`);
+    const warning = 'Cloudflare did not confirm that the earlier versions are out of reach.';
+    console.log(`::warning::${warning} Reason: ${trouble.replace(/\s+/g, ' ')}`);
+    return warning;
   }
 
   return {
@@ -125,8 +129,7 @@ export function create(env, { fetch = globalThis.fetch, execute = run, wait = pa
         if (attempt === 18) throw new Error(`Deployed, but ${url}/api/health does not answer (${response?.status ?? 'no response'}).`);
         await wait(5);
       }
-      await checkEarlierVersions(config.name);
-      return url;
+      return { url, warning: await checkEarlierVersions(config.name) };
     },
 
     async remove(name) {
