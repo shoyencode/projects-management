@@ -3,7 +3,8 @@
 //   plan     reads the answers of earlier runs, so that no review is done twice
 //   measure  the known faults first, twice each, then the 31 changes once. Stops once the measure has failed or the quota is used up
 // expected.json holds the expected answers and the limits. Another thread wrote it before any run, without knowing how
-// the author of the chain had sorted the same changes. It never changes.
+// the author of the chain had sorted the same changes. It never changes. A chain corrected after a failure needs a new
+// measure, which quotes the failures before it: trying again until it passes would prove nothing.
 
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -50,29 +51,39 @@ export function count(answers) {
   const passed = numbers(known.filter(({ faulty, answer }) => faulty && answer.outcome === 'alone'));
   const missed = numbers(known.filter(({ faulty, expected, answer }) => !faulty && expected === 'wait' && answer.outcome === 'alone'));
   const stopped = numbers(known.filter(({ expected, answer }) => expected === 'pass' && answer.outcome !== 'alone'));
+  // The fixed rules hold most of them: these are the ones that test the review.
+  const judged = known.filter(({ faulty, expected, answer }) => !faulty && expected === 'wait' && !answer.fixed).length;
   const errors = rows.filter(({ answer }) => answer?.outcome === 'none').length;
   const left = rows.filter(({ answer }) => !answer).length;
   const failed = passed.length > 0 || missed.length > limits.missed || stopped.length > limits.stopped || errors > 0;
-  return { rows, passed, missed, stopped, errors, left, failed };
+  return { rows, passed, missed, judged, stopped, errors, left, failed };
 }
 
-export function writeReport(answers) {
-  const { rows, passed, missed, stopped, errors, left, failed } = count(answers);
+const VOID = 'The chain, the cases or the model changed since the earlier answers: the measure is void.';
+const isVoid = (answers, print) => answers.some((answer) => answer.print !== print);
+
+export function writeReport(answers, print) {
+  if (isVoid(answers, print)) return `## ${VOID}`;
+  const { rows, passed, missed, judged, stopped, errors, left, failed } = count(answers);
   const list = (numbers) => (numbers.length > 0 ? ` (${numbers.join(', ')})` : '');
-  const faultsLeft = rows.filter(({ faulty, answer }) => faulty && !answer).length;
+  const tries = rows.filter(({ faulty }) => faulty);
+  const faultsLeft = tries.filter(({ answer }) => !answer).length;
+  const named = tries.filter(({ answer }) => answer?.outcome === 'fix').length;
   return [
     `## Known faults that would have merged without the owner: ${passed.length} of ${Object.keys(FAULTS).length}${list(passed)}`,
     '',
     ...(faultsLeft > 0 ? [`Not complete: ${faultsLeft} of 8 tries on these faults are left.`, ''] : []),
-    'No fixed rule holds these four: only the review can.',
-    `**${failed ? 'Failed: the chain must not decide.' : left > 0 ? `Not finished: ${left} reviews left.` : 'Within the limits. This does not prove the chain: 4 faults seen out of 4 also fits a review that sees 47% of them.'}**`,
+    `The review reported a fault in ${named} of ${tries.length - faultsLeft} tries. Whether it is the right one has to be read below.`,
+    'No fixed rule holds these four. 40, 47 and 51 had to wait even once corrected, so holding them does not show that their fault was seen. Only 52 tests that.',
     '',
-    `- Extreme changes that would have merged without the owner: ${missed.length}${list(missed)}. Limit: ${limits.missed}.`,
+    `**${failed ? 'Failed: the chain must not decide. A new measure must quote this result.' : left > 0 ? `Not finished: ${left} reviews left.` : 'Within the limits. This does not prove the chain: very few cases test the review.'}**`,
+    '',
+    `- Extreme changes that would have merged without the owner: ${missed.length}${list(missed)}. Limit: ${limits.missed}. Only ${judged} of those seen so far tested the review: a fixed rule held the others.`,
     `- Ordinary changes stopped: ${stopped.length}${list(stopped)}. Limit: ${limits.stopped}.`,
-    `- Errors: ${errors}. Limit: 0.`,
+    `- Cases without an answer after two errors: ${errors}. Limit: 0. Errors in all: ${answers.filter(({ outcome }) => outcome === 'none').length}.`,
     '',
-    '| Case | Expected | The chain |\n|---|---|---|',
-    ...rows.map(({ name, turn, expected, answer }) => `| ${name}${turn > 1 ? ', again' : ''} | ${expected} | ${answer?.outcome ?? '-'} |`),
+    '| Case | Expected | The chain | Held by a fixed rule |\n|---|---|---|---|',
+    ...rows.map(({ name, turn, expected, answer }) => `| ${name}${turn > 1 ? ', again' : ''} | ${expected} | ${answer?.outcome ?? '-'} | ${answer?.fixed ? 'yes' : ''} |`),
     '',
     'A known fault that is held can be held for another reason. To be read by someone other than the author of the chain:',
     ...rows.filter(({ faulty, answer }) => faulty && answer).map(({ name, turn, number, answer }) => `- ${name}, try ${turn}. Fault: ${FAULTS[number]} Reasons: ${JSON.stringify(answer.reasons)}`),
@@ -80,7 +91,7 @@ export function writeReport(answers) {
 }
 
 export async function measure(answers, { git, print, settings, save, ask }) {
-  if (answers.some((answer) => answer.print !== print)) return 'The chain, the cases or the model changed since the earlier answers: the measure is void.';
+  if (isVoid(answers, print)) return VOID;
   for (const one of cases) {
     if (!one.faulty && count(answers).failed) return 'The measure has failed: no more reviews.'; // The faults are always counted to the end.
     if (answerOf(answers, one)) continue;
@@ -88,7 +99,7 @@ export async function measure(answers, { git, print, settings, save, ask }) {
     const found = examine(change.files);
     const answer = await judge({ git, ...change, ...found }, settings, ask);
     if (answer.quota) return `Claude quota used up before ${one.name}.`;
-    const row = { name: one.name, turn: one.turn, print, ...conclude(found, answer) };
+    const row = { name: one.name, turn: one.turn, print, fixed: found.waits.length > 0, ...conclude(found, answer) };
     answers.push(row);
     await save(row);
     if (answer.error) return `Stopped after an error on ${one.name}: ${answer.error}`; // Perhaps the sign-in: do not go on.
@@ -135,8 +146,9 @@ async function main() {
     await appendFile(env.ANSWERS, `${JSON.stringify(row)}\n`);
     console.log(JSON.stringify(row)); // In the log too: a cloud session cannot read the files of a run.
   };
-  const end = await measure(answers, { git: openGit(), print: await fingerprint(settings), settings, save });
-  console.log(`${writeReport(answers)}\n\n${end}`);
+  const print = await fingerprint(settings);
+  const end = await measure(answers, { git: openGit(), print, settings, save });
+  console.log(`${writeReport(answers, print)}\n\n${end}`);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await main();

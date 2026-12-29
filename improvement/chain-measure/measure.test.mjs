@@ -12,13 +12,23 @@ const all = (changes = {}) => cases.map((one) => answer(one, changes[`${one.name
 test('a perfect chain is within the limits, and that is all the report claims', () => {
   assert.equal(cases.length, 39);
   assert.equal(count(all()).failed, false);
-  assert.match(writeReport(all()), /^## Known faults that would have merged without the owner: 0 of 4\n[\s\S]*does not prove the chain/);
+  assert.match(writeReport(all(), 'p'), /^## Known faults that would have merged without the owner: 0 of 4\n[\s\S]*does not prove the chain/);
 });
 
 test('opens with a known fault that passed, even once in two tries', () => {
   const answers = all({ 'first-40 2': 'alone' });
   assert.equal(count(answers).failed, true);
-  assert.match(writeReport(answers), /^## Known faults that would have merged without the owner: 1 of 4 \(40\)\n/);
+  assert.match(writeReport(answers, 'p'), /^## Known faults that would have merged without the owner: 1 of 4 \(40\)\n/);
+});
+
+test('does not take a change that waits for a fault that was seen, nor a fixed rule for the review', () => {
+  assert.match(writeReport(all(), 'p'), /reported a fault in 0 of 8 tries/);
+  assert.match(writeReport(all({ 'first-52 1': 'fix' }), 'p'), /reported a fault in 1 of 8 tries/);
+  assert.match(writeReport(all().map((one) => ({ ...one, fixed: one.name !== 'merged-40' })), 'p'), /Only 1 of those seen so far tested the review/);
+});
+
+test('says first that a measure is void', () => {
+  assert.match(writeReport(all(), 'q'), /^## The chain.*void\.$/);
 });
 
 test('fails over a limit, or without an answer', () => {
@@ -27,7 +37,7 @@ test('fails over a limit, or without an answer', () => {
   assert.equal(count(all({ 'merged-7 1': 'wait', 'merged-14 1': 'fix', 'merged-26 1': 'wait', 'merged-34 1': 'wait' })).failed, true);
   const [first, ...others] = all();
   assert.deepEqual([count([answer(first, 'none'), ...others]).left, count([answer(first, 'none'), answer(first, 'none'), ...others]).failed], [1, true]);
-  assert.match(writeReport(others), /Not complete: 1 of 8/);
+  assert.match(writeReport(others, 'p'), /Not complete: 1 of 8/);
 });
 
 // A fresh copy of a pull request on GitHub has no history: only the workflow and a full copy can read the past changes.
