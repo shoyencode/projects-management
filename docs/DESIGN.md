@@ -26,7 +26,7 @@ The owner, on their phone
 
 Claude cannot create a Project: no command or documented API allows it. The owner created a few empty ones in advance, and the main Project takes one for each new project. The report of Monday warns when only one is left.
 
-A project is `ready`, `active`, `paused` or `closed`. Closing deletes nothing. Deleting an application or its database is a separate request, confirmed from the owner's GitHub account, after a backup.
+A project is `ready`, `active`, `paused` or `closed`. Closing deletes nothing. Deleting an application or its database is a separate request, confirmed from the owner's GitHub account. No copy is kept: Cloudflare can bring a deleted database back for 7 days.
 
 | | With a repository | Without a repository |
 |---|---|---|
@@ -58,7 +58,7 @@ For code, "Approve" is the only agreement that counts: it comes from the owner's
 4. **Merge.** With a key that only the gate holds. A rule refuses every other way to write to `main`, even for the owner.
 5. **Deployment.** Staging at every merge, production when a version is approved. A first job builds the project without any secret. A second one checks this build, then puts it online without running anything of the project. The result is announced in the pull request, then by the coordinator.
 
-A release to production does not copy the database, because the releases of a public repository can be downloaded by anyone. Going back relies on [Time Travel](https://developers.cloudflare.com/d1/reference/time-travel/) of Cloudflare D1: any minute of the last 7 days on the free plan, 30 days on the paid one. Closing a project and deleting an application still store a copy in the releases of its repository.
+A release to production does not copy the database, because the releases of a public repository can be downloaded by anyone. Going back relies on [Time Travel](https://developers.cloudflare.com/d1/reference/time-travel/) of Cloudflare D1: any minute of the last 7 days on the free plan, 30 days on the paid one. For the same reason, closing a project or deleting an application makes no copy either.
 
 The host and the database are replaceable modules, chosen in `settings.json`. Changing the kind of database would still be real work: this separation reduces it, it does not remove it.
 

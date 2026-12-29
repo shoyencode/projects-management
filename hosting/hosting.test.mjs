@@ -15,13 +15,12 @@ const ENV = { CLOUDFLARE_API_TOKEN: 'token', CLOUDFLARE_ACCOUNT_ID: 'account' };
 const PREFIX = 'https://api.cloudflare.com/client/v4/accounts/account';
 
 /** A fake Cloudflare account. */
-function fakeAccount({ scripts = [], secrets = [], databases = {}, health = [200], download = { ok: true, status: 200, text: async () => 'CREATE TABLE a;' } } = {}) {
+function fakeAccount({ scripts = [], secrets = [], databases = {}, health = [200] } = {}) {
   const calls = [];
   const commands = [];
   const shipped = [];
-  const fetch = async (url, { method = 'GET', body } = {}) => {
+  const fetch = async (url, { method = 'GET' } = {}) => {
     if (url.endsWith('/api/health')) return { ok: health[0] === 200, status: health.length > 1 ? health.shift() : health[0] };
-    if (url === 'https://export.example') return download;
     const path = url.replace(PREFIX, '');
     calls.push(`${method} ${path}`);
     const answer = (result) => ({ json: async () => ({ success: true, result }) });
@@ -32,7 +31,6 @@ function fakeAccount({ scripts = [], secrets = [], databases = {}, health = [200
       const searched = path.split('=')[1];
       return answer(Object.entries(databases).filter(([name]) => name.includes(searched)).map(([name, uuid]) => ({ name, uuid })));
     }
-    if (path.endsWith('/export')) return answer(JSON.parse(body).current_bookmark ? { status: 'complete', result: { signed_url: 'https://export.example' } } : { status: 'active', at_bookmark: 'b' });
     if (method === 'POST') return answer({ uuid: 'new' });
     return answer(null);
   };
@@ -103,19 +101,10 @@ test('says when the application does not answer', async () => {
   await assert.rejects(deploy(host, { name: 'app' }, 'app', 'production'), /does not answer \(500\)/);
 });
 
-test('backs up and deletes the databases of this project only', async () => {
+test('deletes the databases of this project only', async () => {
   const { host, calls } = fakeAccount({ scripts: ['app', 'shop'], databases: { 'app-db': 'mine', 'my-app-db': 'other' } });
-  const [file, ...others] = await host.backUp('app');
-  assert.equal(await readFile(file, 'utf8'), 'CREATE TABLE a;');
-  assert.deepEqual(others, []);
-  assert.deepEqual(await host.remove('app'), ['app', 'app-db']);
+  assert.deepEqual(await host.remove('app'), ['app', 'app-db (id mine)']);
   assert.deepEqual(calls.filter((call) => call.startsWith('DELETE')), ['DELETE /workers/scripts/app?force=true', 'DELETE /d1/database/mine']);
-});
-
-test('never takes a failed download for a backup', async () => {
-  for (const download of [{ ok: false, status: 403, text: async () => 'denied' }, { ok: true, status: 200, text: async () => '' }]) {
-    await assert.rejects(fakeAccount({ databases: { 'app-db': 'mine' }, download }).host.backUp('app'), /impossible/);
-  }
 });
 
 test('ships the commit of the approved version, once', () => {

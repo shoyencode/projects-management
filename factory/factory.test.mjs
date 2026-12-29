@@ -10,7 +10,6 @@ const SHEET = { number: 4, labels: [{ name: 'project' }], body: '## Validated ou
 const LINK = { user: { login: 'github-actions[bot]' }, body: 'Repository of the project\n\n<!-- factory: {"repo":"owner/plants"} -->' };
 const context = {
   repository: 'owner/factory',
-  date: '2026-12-28-10-30',
   creation: {
     owner: 'owner',
     agentsAccount: 'agents',
@@ -19,7 +18,7 @@ const context = {
   },
 };
 
-function setUp({ github = {}, comments = [], backups = [] } = {}) {
+function setUp({ github = {}, comments = [] } = {}) {
   const hosting = [];
   return {
     hosting,
@@ -38,10 +37,10 @@ function setUp({ github = {}, comments = [], backups = [] } = {}) {
     host: {
       checkName: async (name) => hosting.push(`check ${name}`),
       address: async (name, target) => `https://${name}-${target}.example`,
-      backUp: async () => backups,
+      undoRemoval: 'Undo within 7 days.',
       remove: async (name) => {
         hosting.push(`remove ${name}`);
-        return [name];
+        return [name, `${name}-db (id 123)`];
       },
     },
   };
@@ -134,10 +133,10 @@ test('pauses, then resumes the open pull requests', async () => {
   assert.deepEqual(resumed.github.calls.filter(({ path }) => path.includes('gate.yml')).map(({ body }) => body.inputs.pr), ['12', '13']);
 });
 
-test('closes a project: backup first, then read-only', async () => {
-  const run = setUp({ github: { [`GET ${REPO}`]: { topics: ['agent-team'] } }, comments: [LINK], backups: ['a.sql'] });
+test('closes a project: read-only, without a copy of its database', async () => {
+  const run = setUp({ github: { [`GET ${REPO}`]: { topics: ['agent-team'] } }, comments: [LINK] });
   await handle(state('closed'), run, context);
-  assert.deepEqual(run.github.actions(), ['VARIABLE owner/plants/STATE', 'RELEASE owner/plants/backup-2026-12-28-10-30', `PATCH ${REPO}`]);
+  assert.deepEqual(run.github.actions(), ['VARIABLE owner/plants/STATE', `PATCH ${REPO}`]);
   assert.deepEqual(run.github.calls.at(-1).body, { archived: true });
 });
 
@@ -151,16 +150,17 @@ test('ignores a repository link written by someone else', () => {
   assert.equal(readRepo([{ user: { login: 'agents' }, body: LINK.body.replace('plants', 'other') }, LINK]), 'owner/plants');
 });
 
-test('only deletes an application for the owner, after a backup', async () => {
+test('only deletes an application for the owner, without a copy, and says how to undo it', async () => {
   const github = { [`GET ${REPO}`]: { topics: ['agent-team'], archived: true } };
-  const refused = setUp({ github, comments: [LINK], backups: ['a.sql'] });
+  const refused = setUp({ github, comments: [LINK] });
   await assert.rejects(handle(state('delete-app', 'agents'), refused, context), /Only the owner/);
   assert.deepEqual([refused.hosting, refused.github.actions()], [[], []]);
 
-  const run = setUp({ github, comments: [LINK], backups: ['a.sql'] });
+  const run = setUp({ github, comments: [LINK] });
   await handle(state('delete-app', 'owner'), run, context);
   assert.deepEqual(run.hosting, ['remove plants']);
-  assert.deepEqual(run.github.actions(), [`PATCH ${REPO}`, 'RELEASE owner/plants/backup-2026-12-28-10-30', `PATCH ${REPO}`]);
+  assert.match(messages(run, 4)[0], /plants-db \(id 123\).*7 days/);
+  assert.deepEqual(run.github.actions(), [`PATCH ${REPO}`, `PATCH ${REPO}`]);
   assert.deepEqual(run.github.calls.at(-1).body, { archived: true });
 });
 

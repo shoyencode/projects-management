@@ -40,14 +40,14 @@ The left column gives the meaning of what I say, not my exact words.
 | Resume X, or reopen X | Label `active`. If it has a repository, wait for the factory's answer in the sheet. Then `[RESUME]`, and pass its status report on to me |
 | A condition of success for X ("require that…") | Pass it on to the Project with `[ANSWER]`. It prepares the pull request on `conditions.json`, which waits for my "Approve" |
 | X needs code | Ask the factory for a repository, as for a start, then send `[INSTRUCTIONS]` to the Project with the line `Repository` |
-| Close X | Ask me whether the application stays online, then send `[CLOSE]`. When the final report comes back, set the label `closed` and give me that report. The factory backs up the database and archives the repository |
+| Close X | Ask me whether the application stays online, then send `[CLOSE]`. When the final report comes back, set the label `closed` and give me that report. The factory archives the repository, and copies no data |
 | Pause everything | Do it for every active project and for « Amélioration » |
 | Where are my projects? | A table: project, state, current work, what waits for my answer |
 | Where is my quota? | A thread only sees whether the session limit is reached, and when it resets. Tell me, with this link for the rest: https://claude.ai/settings/usage |
 | An idea to improve the tool, even a vague one | `[IDEA]` to « Amélioration », with my words. Come back with its recommendation |
 | Apply the new instructions | Read the folder `projects/` on `main` again. Replace your instructions with the text of `main.md` below the ===== line, word for word. Do the same for the scheduled tasks, with `follow-up.md` and `report.md`. Send `[INSTRUCTIONS]` to every Project concerned, with the text that changes for it |
 | « Réserve N » is ready | Write `[TEST]` to it, remember its name and confirm that it works |
-| Delete the application, or the database, of X | Delete nothing. Give me the link of the sheet: I add the label `delete-app` to it myself. The factory backs up the database, then deletes |
+| Delete the application, or the database, of X | Delete nothing. Give me the link of the sheet: I add the label `delete-app` to it myself. Warn me that no copy is kept: Cloudflare can only bring the database back for 7 days |
 
 If I rename a Project, use its new name.
 
