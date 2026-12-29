@@ -3,7 +3,8 @@
   "gate": {
     "model": "opus",
     "effort": "medium",
-    "claudeCode": "2.1.358"
+    "claudeCode": "2.1.358",
+    "agentsAccount": "shoyenbot"
   },
   "watch": {
     "days": 8,

@@ -48,7 +48,7 @@ export async function decide(brief, { github, reviewer, download, merge, setting
 
   // 2. The owner's approval, when it is needed. Read again: they may have answered during the review.
   const reviews = readReviews(github, repository, number);
-  if (hasObjected({ github, repository, number, reviews, owner })) sensitive.push('first make the changes they asked for');
+  if (hasObjected({ github, repository, number, reviews, owner, agentsAccount: settings.agentsAccount })) sensitive.push('first make the changes they asked for');
   // Once sensitive, always sensitive: a later review may miss what an earlier one saw.
   sensitive.push(...new Set([...readVerdicts(reviews), verdict].map((found) => found.sensitive).filter(Boolean)));
   if (sensitive.length > 0 && !isApproved({ github, repository, reviews, owner, head: pr.head })) {

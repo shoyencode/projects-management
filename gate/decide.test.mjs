@@ -20,7 +20,7 @@ function verdict(data, { key = 'secret', number = 7, sha = 'abc', user = BOT } =
   return { user, state: 'COMMENTED', body: github.calls[0].body.body };
 }
 
-async function run({ brief = {}, verification = 'success', reviews = [], during = [], runs = [RUN], timeline = [], answer = ANSWER, merged = true, head = 'abc' } = {}) {
+async function run({ brief = {}, verification = 'success', reviews = [], during = [], runs = [RUN], timeline = [], settings = { agentsAccount: 'agents' }, answer = ANSWER, merged = true, head = 'abc' } = {}) {
   let reviewed = 0;
   const github = fakeGitHub({
     [`GET ${HERE}/pulls/7`]: { state: 'open', title: 'feat: button', body: 'Closes #4\n', head: { sha: head, ref: 'claude/button' } },
@@ -50,7 +50,7 @@ async function run({ brief = {}, verification = 'success', reviews = [], during 
         merges.push(request);
         return merged;
       },
-      settings: {},
+      settings,
       repository: 'owner/app',
       owner: 'owner',
       url: 'https://example.com',
@@ -148,15 +148,18 @@ test('an objection of the owner holds an ordinary change until they approve this
   }
 });
 
-test('a dismissed approval is no objection, a dismissed request for changes still is', async () => {
+test('an approval dismissed by the agents is no objection, any other dismissed review still is', async () => {
   const review = { ...APPROVAL, id: 1, state: 'DISMISSED' };
-  const dismissal = (state, id = 1) => ({ event: 'review_dismissed', dismissed_review: { review_id: id, state } });
+  const dismissal = (state, id = 1, actor = { login: 'agents' }) => ({ event: 'review_dismissed', actor, dismissed_review: { review_id: id, state } });
   const others = Array(100).fill({ event: 'committed' });
   assert.equal((await run({ reviews: [review], timeline: [...others, dismissal('approved')] })).merges.length, 1); // On the second page.
   // It does not count as an approval either.
   assert.deepEqual((await run({ brief: { sensitive: ['x'] }, reviews: [review], timeline: [dismissal('approved')] })).merges, []);
   for (const [reviews, timeline] of [
     [[review], [dismissal('changes_requested')]],
+    [[review], [dismissal('approved', 1, { login: 'owner' })]], // They took their approval back.
+    [[review], [dismissal('approved', 1, { login: 'someone' })]],
+    [[review], [dismissal('approved', 1, null)]], // Nobody known.
     [[review], []], // Nothing says what it was.
     [[review], [dismissal(undefined)]],
     [[review], [dismissal('approved', 2)]], // Another review.
@@ -168,6 +171,8 @@ test('a dismissed approval is no objection, a dismissed request for changes stil
     assert.deepEqual([held.statuses, held.merges], [['pending'], []], JSON.stringify(timeline));
     assert.match(held.result, /first make the changes they asked for/);
   }
+  // Without the name of the agents' account, nobody is taken for it.
+  assert.deepEqual((await run({ reviews: [review], timeline: [dismissal('approved', 1, {})], settings: {} })).merges, []);
 });
 
 test('a change once found sensitive waits for the owner, whatever the next reviews say', async () => {
