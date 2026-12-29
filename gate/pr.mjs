@@ -64,27 +64,35 @@ export function hasObjected({ github, repository, number, reviews, owner, agents
 /** Only the history of the pull request says what a review was before it was dismissed, and who did it. */
 function readApprovalsDismissedBy(account, { github, repository, number }) {
   const found = new Set();
-  for (let page = 1, events; page === 1 || events.length > 0; page += 1) {
-    events = github.api('GET', `repos/${repository}/issues/${number}/timeline?per_page=100&page=${page}`);
-    for (const { event, actor, dismissed_review: review } of events) {
-      if (event !== 'review_dismissed' || !review?.review_id || !account) continue;
-      if (review.state === 'approved' && actor?.login === account) found.add(review.review_id);
-    }
+  for (const { event, actor, dismissed_review: review } of readHistory(github, repository, number, 'timeline')) {
+    if (event !== 'review_dismissed' || !review?.review_id || !account) continue;
+    if (review.state === 'approved' && actor?.login === account) found.add(review.review_id);
   }
   return found;
+}
+
+/** Everything that happened to the pull request. GitHub keeps two histories, "events" and "timeline". */
+function readHistory(github, repository, number, name) {
+  const history = [];
+  for (let page = 1, events; page === 1 || events.length > 0; page += 1) {
+    events = github.api('GET', `repos/${repository}/issues/${number}/${name}?per_page=100&page=${page}`);
+    history.push(...events);
+  }
+  return history;
 }
 
 /**
  * Whether the owner approved this very commit. The review alone cannot tell: after a plain merge of main, GitHub
  * rewrites its `commit_id` to the new commit. The run that the approval started keeps the commit the owner saw,
  * and nobody can edit it. Without that run (deleted, late, never started), the approval does not count.
+ * Nor does an approval given before the target changed: the owner saw the difference with another branch.
  */
-export function isApproved({ github, repository, reviews, owner, head }) {
+export function isApproved({ github, repository, number, reviews, owner, head }) {
   const last = lastAnswer(reviews, owner);
   if (last?.state !== 'APPROVED' || last.commit_id !== head.sha) return false;
   const query = `event=pull_request_review&actor=${owner}&head_sha=${head.sha}&per_page=100`;
   const { workflow_runs: runs } = github.api('GET', `repos/${repository}/actions/runs?${query}`);
-  return runs.some((run) => {
+  const seen = runs.some((run) => {
     // Another review of the owner, a mere comment included, starts a run too: only the one of this approval counts.
     const delay = Date.parse(run.created_at) - Date.parse(last.submitted_at);
     return (
@@ -92,6 +100,17 @@ export function isApproved({ github, repository, reviews, owner, head }) {
       run.head_sha === head.sha && run.head_branch === head.ref && delay >= 0 && delay <= RUN_DELAY
     );
   });
+  return seen && keptTarget({ github, repository, number, since: last.submitted_at });
+}
+
+/** Whether the pull request aims at main, and did all along since that moment. */
+function keptTarget({ github, repository, number, since }) {
+  // Read after the reviews: if the target was another one at that moment, its return to main is in the history below.
+  if (github.api('GET', `repos/${repository}/pulls/${number}`).base?.ref !== 'main') return false;
+  // Its documentation names "events" for a change of target, and is not clear about "timeline": read both.
+  const histories = ['events', 'timeline'].flatMap((name) => readHistory(github, repository, number, name));
+  // base_ref_changed, automatic_base_change_succeeded… In doubt about the date, the approval does not count.
+  return !histories.some(({ event, created_at: at }) => event?.includes('base') && !(Date.parse(at) < Date.parse(since)));
 }
 
 /** What the owner last answered. Their plain comments decide nothing. */

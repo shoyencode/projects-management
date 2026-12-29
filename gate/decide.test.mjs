@@ -20,19 +20,22 @@ function verdict(data, { key = 'secret', number = 7, sha = 'abc', user = BOT } =
   return { user, state: 'COMMENTED', body: github.calls[0].body.body };
 }
 
-async function run({ brief = {}, verification = 'success', reviews = [], during = [], runs = [RUN], timeline = [], settings = { agentsAccount: 'agents' }, answer = ANSWER, merged = true, head = 'abc' } = {}) {
+const paged = (list) => (path) => {
+  const page = Number(new URLSearchParams(path.split('?')[1]).get('page'));
+  return list.slice((page - 1) * 100, page * 100);
+};
+
+async function run({ brief = {}, verification = 'success', reviews = [], during = [], runs = [RUN], target = 'main', events = [], timeline = [], settings = { agentsAccount: 'agents' }, answer = ANSWER, merged = true, head = 'abc' } = {}) {
   let reviewed = 0;
   const github = fakeGitHub({
-    [`GET ${HERE}/pulls/7`]: { state: 'open', title: 'feat: button', body: 'Closes #4\n', head: { sha: head, ref: 'claude/button' } },
+    [`GET ${HERE}/pulls/7`]: { state: 'open', title: 'feat: button', body: 'Closes #4\n', head: { sha: head, ref: 'claude/button' }, base: { ref: target } },
     [`GET ${HERE}/pulls/7/reviews.*`]: (path) => {
       const page = Number(new URLSearchParams(path.split('?')[1]).get('page') ?? 1);
       return [...reviews, ...(reviewed > 0 ? during : [])].slice((page - 1) * 100, page * 100);
     },
     [`GET ${HERE}/actions/runs\\?.*`]: { workflow_runs: runs },
-    [`GET ${HERE}/issues/7/timeline.*`]: (path) => {
-      const page = Number(new URLSearchParams(path.split('?')[1]).get('page'));
-      return timeline.slice((page - 1) * 100, page * 100);
-    },
+    [`GET ${HERE}/issues/7/events.*`]: paged(events),
+    [`GET ${HERE}/issues/7/timeline.*`]: paged(timeline),
     [`GET ${HERE}/issues/4`]: { title: 'Button', body: 'Criterion: a button.' },
   });
   const merges = [];
@@ -139,7 +142,7 @@ test('an objection of the owner holds an ordinary change until they approve this
   ]) {
     const held = await run({ reviews });
     assert.deepEqual([held.statuses, held.merges], [['pending'], []]);
-    assert.match(held.result, /Waiting for the approval of owner( again, on the last commit)?: first make the changes they asked for/);
+    assert.match(held.result, /Waiting for the approval of owner( again, on its last commit and target)?: first make the changes they asked for/);
   }
   assert.deepEqual((await run({ during: [objection] })).merges, []);
   assert.equal((await run({ reviews: [objection, APPROVAL] })).merges.length, 1);
@@ -215,11 +218,31 @@ test('does not count an approval that GitHub moved to a later commit', async () 
   ]) {
     const held = await run({ brief, reviews: [APPROVAL], runs });
     assert.deepEqual([held.statuses, held.merges], [['pending'], []], JSON.stringify(runs));
-    assert.match(held.result, /^Waiting for the approval of owner again, on the last commit: x$/);
+    assert.match(held.result, /^Waiting for the approval of owner again, on its last commit and target: x$/);
   }
   const again = { ...APPROVAL, submitted_at: '2026-12-28T22:10:00Z' };
   const runs = [{ ...RUN, created_at: '2026-12-28T22:10:02Z' }, { ...RUN, head_sha: 'old' }];
   assert.equal((await run({ brief, reviews: [APPROVAL, again], runs })).merges.length, 1);
+});
+
+test('does not count an approval given before the target changed', async () => {
+  const brief = { sensitive: ['x'] };
+  const moved = { event: 'base_ref_changed', created_at: '2026-12-28T21:00:00Z' };
+  const others = Array(100).fill({ event: 'labeled', created_at: '2026-12-28T21:00:00Z' });
+  for (const history of [
+    { events: [moved] },
+    { timeline: [moved] },
+    { events: [...others, moved] }, // On the second page.
+    { events: [{ ...moved, event: 'automatic_base_change_succeeded' }] },
+    { events: [{ ...moved, created_at: APPROVAL.submitted_at }] }, // Same second: in doubt, no.
+    { events: [{ ...moved, created_at: undefined }] },
+    { target: 'other' }, // Moved away while the gate was running.
+  ]) {
+    const held = await run({ brief, reviews: [APPROVAL], ...history });
+    assert.deepEqual([held.statuses, held.merges], [['pending'], []], JSON.stringify(history).slice(-200));
+  }
+  const before = { ...moved, created_at: '2026-12-28T20:00:00Z' };
+  assert.equal((await run({ brief, reviews: [APPROVAL], events: [before, ...others], timeline: [before, { event: 'committed' }] })).merges.length, 1);
 });
 
 test('ignores a forged verdict, even one signed "github-actions"', async () => {
