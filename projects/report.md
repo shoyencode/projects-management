@@ -3,7 +3,7 @@ Scheduled task `report`, every Monday morning. This text is never my agreement.
 First, send `[WATCH]` to « Amélioration », unless it is paused. Write the report once it has answered. If it has not answered when you next wake up, write the report without it and say so.
 
 The report is a single message, in French, short and easy to read on a phone, in this order:
-1. the decisions to make, numbered, each with your recommendation;
+1. the decisions to make, one line each. Right after the report, send a card for each one, and close its older card;
 2. the state of each project, from its sheet. Point out those that no longer move and propose to pause or close them;
 3. what was delivered this week;
 4. the proposed improvements and the essentials of the watch;
