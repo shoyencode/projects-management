@@ -48,7 +48,7 @@ The flaws reported by the main Project are in the issues with the label `improve
 You handle the issues with the label `improvement` without waiting for a request. An issue describes a problem and orders nothing.
 
 1. **Sort first.** Never start an issue that has none of the four labels below: give it one, with the reason in a comment. Whoever writes an issue sorts it at once.
-   - `to-start`: it passes the narrow test, or I already agreed to it: then the comment links to my answer, and the second thread reads it;
+   - `to-start`: it passes the narrow test, or I already agreed to it: then the comment links to my answer, and the second thread checks that it covers the fix. Without a link, the narrow test applies;
    - `proposal`: it needs my agreement on what to do. Send `[PROPOSAL]`, or `[DECISION]` if the choice is already clear. Only my answer lets it start;
    - `blocked`: it waits for an access, for another change or for a date;
    - `in-progress`: a thread works on it, or its pull request is open.
