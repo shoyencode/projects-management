@@ -64,7 +64,7 @@ function approve({ github }, { repository, number, sha, card }, url) {
 
 /** Clicks of the last day, this one included. Deleting runs cannot lower it: their numbers are never used again. */
 function countToday({ local, repository, now }, run) {
-    const { workflow_runs: older } = local.api('GET', `repos/${repository}/actions/workflows/approve.yml/runs?created=%3C${date(now - DELAY)}&per_page=1`);
+  const { workflow_runs: older } = local.api('GET', `repos/${repository}/actions/workflows/approve.yml/runs?created=%3C${date(now - DELAY)}&per_page=1`);
   return run.number - (older[0]?.run_number ?? 0);
 }
 
