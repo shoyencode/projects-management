@@ -17,14 +17,19 @@ async function replace(path, target) {
   await symlink(target, path);
 }
 
-async function run({ pr = {}, files = ['src/App.tsx'], state = 'active', conditions = CONDITIONS, reviews = [], routes = {}, merged = { normal: true, content: '[]' }, readAfterMerge = async () => ({ tests: [], ...merged }) } = {}) {
+/** A change as the tests write it, in the form that Git's answer takes in preview.mjs. */
+const change = (file) => {
+  const { filename, previous_filename: previous, status, changes = 5 } = typeof file === 'string' ? { filename: file } : file;
+  return [...(previous ? [{ path: previous, lines: 0, removed: true }] : []), { path: filename, lines: changes, removed: status === 'removed' }];
+};
+
+async function run({ pr = {}, files = ['src/App.tsx'], state = 'active', conditions = CONDITIONS, reviews = [], routes = {}, merged = { normal: true, content: '[]' }, readAfterMerge = async () => ({ tests: [], files: files.flatMap(change), ...merged }) } = {}) {
   const github = fakeGitHub({
     ...routes,
     [`GET ${HERE}/pulls/7`]: { state: 'open', draft: false, mergeable: true, body: DESCRIPTION, user: { login: 'agents' }, head: { sha: 'abc' }, base: { ref: 'main' }, ...pr },
     [`GET ${HERE}/git/ref/heads/main`]: { object: { sha: 'base' } },
     [`GET ${HERE}/contents/conditions.json\\?ref=base`]: encode(conditions),
     [`GET ${HERE}/contents/.github/CODEOWNERS\\?ref=base`]: encode('/package.json @owner\n/conditions.json @owner\n'),
-    [`GET ${HERE}/pulls/7/files.*`]: files.map((file) => ({ changes: 5, ...(typeof file === 'string' ? { filename: file } : file) })),
     [`GET ${HERE}/pulls/7/reviews.*`]: reviews,
   });
   const { result, brief } = await prepare(7, { github, repository: 'owner/app', state, url: 'https://example.com', readAfterMerge });
@@ -71,6 +76,16 @@ test('refuses broken rules before running anything, and says it once per commit'
 test('sees a test that was moved away', async () => {
   assert.equal((await run({ files: [{ filename: 'src/old.ts', previous_filename: 'specs/home.spec.ts' }] })).brief, undefined);
   assert.match((await run({ files: [{ filename: 'docs/films.ts', previous_filename: 'specs/films.ts' }] })).brief.sensitive[0], /specs\/films\.ts/);
+});
+
+test('takes the changed files from the commits, never from the number of the pull request', async (t) => {
+  const { address, base, sha } = await createRepository(t, (at) => writeFile(at('package.json'), '{}'));
+  // Another branch while the gate reads, then back: the list of GitHub looks harmless.
+  const routes = { [`GET ${HERE}/pulls/7/files.*`]: [{ filename: 'docs/notes.md', changes: 1 }], [`GET ${HERE}/contents/package.json\\?ref=.*`]: encode({}) };
+  const { brief } = await run({ routes, readAfterMerge: ({ path }) => readAfterMerge({ address, base, sha, path }) });
+  assert.match(brief.sensitive[0], /package\.json/);
+  // No list, no merge.
+  await assert.rejects(run({ routes, merged: { normal: true, content: '[]', files: undefined } }));
 });
 
 test('only counts the pending titles that the merge would add', async () => {

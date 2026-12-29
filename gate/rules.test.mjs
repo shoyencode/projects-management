@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { examine, reservedFiles } from './rules.mjs';
+import { readTemplate } from '../factory/template.mjs';
+import { examine } from './rules.mjs';
 
 const CODEOWNERS = '# note\n/.github/ @owner\n/migrations/ @owner\n/package.json @owner\n/tsconfig*.json @owner\n/*.config.ts @owner\n';
 const DESCRIPTION = 'Closes #4\n\n## What changes\nA button.\n\n## Verified\n`npm run check` passes.\n\n## Not verified\nNothing.\n';
@@ -22,12 +23,24 @@ test('lets a small ordinary change through', () => {
 });
 
 test('asks for the owner on reserved files, wherever the pattern points', () => {
-  assert.deepEqual(reservedFiles(CODEOWNERS), ['.github/**', 'migrations/**', 'package.json', 'tsconfig*.json', '*.config.ts']);
   for (const path of ['.github/workflows/ci.yml', 'migrations/0001_a.sql', 'package.json', 'tsconfig.app.json', 'vite.config.ts']) {
     assert.equal(examine(pr({ files: files(path) })).sensitive.length, 1, path);
   }
-  for (const path of ['src/package.json', 'worker/vite.config.ts', 'src/migrations.ts', 'docs/github.md']) {
+  for (const path of ['src/package.json', 'worker/vite.config.ts', 'src/migrations.ts', 'docs/github.md', 'migrations-old/a.sql', 'packageXjson', 'package.json5', 'src/.a']) {
     assert.equal(examine(pr({ files: files(path) })).sensitive.length, 0, path);
+  }
+});
+
+test('reserves hidden files and folders like the others, for every line of the template', async () => {
+  const template = (await readTemplate({ name: 'a', description: 'a', owner: 'owner', outline: 'a' })).find(({ path }) => path === '.github/CODEOWNERS').content;
+  const lines = template.split('\n').filter((line) => line && !line.startsWith('#'));
+  assert.ok(lines.length > 10);
+  for (const line of lines) {
+    const pattern = line.split(' ')[0].slice(1);
+    // A folder: its files, or a link in its place. Otherwise the file itself, or a folder of that name.
+    const names = pattern.endsWith('/') ? [pattern.slice(0, -1)] : ['a', '.a', 'a\nb'].map((name) => pattern.replaceAll('*', name));
+    const paths = names.flatMap((name) => [name, ...['a', '.a', '.a/b', 'a/.b', 'a\nb'].map((inside) => `${name}/${inside}`)]);
+    for (const path of paths) assert.equal(examine(pr({ files: files(path), codeowners: line })).sensitive.length, 1, `${line}: ${path}`);
   }
 });
 

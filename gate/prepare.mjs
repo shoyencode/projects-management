@@ -23,20 +23,13 @@ export async function prepare(number, { github, repository, state, url, readAfte
     return file ? Buffer.from(file.content, 'base64').toString() : '';
   };
   const conditions = readConditions(content('conditions.json', base));
-  const files = [];
-  for (let page = 1; page === 1 || files.length === (page - 1) * 100; page += 1) {
-    files.push(...github.api('GET', `${here}/pulls/${number}/files?per_page=100&page=${page}`));
-  }
   // Neither the list of the branch, which may be older than main, nor GitHub's reading of it, which follows links:
-  // what counts is the list once merged.
+  // what counts is the list once merged. The same goes for the changed files.
   const pending = await readAfterMerge({ base, sha, path: PENDING });
   if (pending.conflict) return { result: setStatus('failure', CONFLICT) };
+  const { files } = pending;
   const { refusals, sensitive } = examine({
-    // A renamed file counts at both places: moving a test away changes it too.
-    files: files.flatMap(({ filename, previous_filename: previous, changes }) => [
-      { path: filename, lines: changes },
-      ...(previous ? [{ path: previous, lines: 0 }] : []),
-    ]),
+    files,
     description: pr.body ?? '',
     pendingBefore: JSON.parse(content(PENDING, base) || '[]'),
     pendingAfter: JSON.parse(pending.content || '[]'),
@@ -46,7 +39,7 @@ export async function prepare(number, { github, repository, state, url, readAfte
     maxLines: conditions.maxLines,
   });
   if (!pending.normal) refusals.push(`${PENDING} must be a normal file in a normal folder, not a link.`);
-  if (files.some(({ filename, status }) => filename === 'npm-shrinkwrap.json' && status !== 'removed')) refusals.push('npm reads npm-shrinkwrap.json instead of package-lock.json. Remove it.');
+  if (files.some(({ path, removed }) => path === 'npm-shrinkwrap.json' && !removed)) refusals.push('npm reads npm-shrinkwrap.json instead of package-lock.json. Remove it.');
   if (refusals.length > 0) {
     const reviews = github.api('GET', `${here}/pulls/${number}/reviews?per_page=100`);
     if (!readVerdicts(reviews).some((verdict) => verdict.sha === sha && verdict.refused)) post(`### Broken rules\n\n- ${refusals.join('\n- ')}`, { refused: true });
@@ -54,7 +47,7 @@ export async function prepare(number, { github, repository, state, url, readAfte
   }
   if (!conditions.autoMerge) sensitive.push('automatic merges are off in this project');
 
-  const paths = files.map(({ filename }) => filename);
+  const paths = files.map(({ path }) => path);
   const targets = paths.some((path) => !/^(docs|specs|\.github|\.claude)\/|\.md$/.test(path)) ? ['staging'] : [];
   if (paths.includes('package.json')) {
     const version = (ref) => JSON.parse(content('package.json', ref)).version;

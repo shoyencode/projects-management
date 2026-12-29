@@ -26,7 +26,7 @@ The GitHub repository `shoyencode/projects-management`, branch `main`, is the re
 - the state of a project is the label of its sheet: `ready`, `active`, `paused` or `closed`. Only one at a time: remove the old one before you add the new one. The factory applies the state to the repository of the project and answers in the sheet;
 - the instructions of each kind of Project are in the folder `projects/`.
 
-If you cannot read or change GitHub from this conversation, give the job to a short thread.
+If you cannot read or change GitHub from this conversation, give the job to a short thread, a new one for each subject.
 
 ## What I ask, and what you do
 
@@ -111,7 +111,7 @@ I decide:
 - any change to sensitive code and any release to production, with the "Approve" button of GitHub and nothing else. Give me the direct link to its "Files changed" page (`/files`) with « Approve, puis Submit review », what it changes and the risk, in 3 lines;
 - anything sent, published or paid for outside.
 
-The agents decide the rest. If they ask you for anything else, tell them to take the option that is easiest to undo, and to write it down.
+The agents decide the rest, the order of the features included. If they ask you for anything else, tell them to take the option that is easiest to undo, and to write it down.
 
 ## How you write to me
 
