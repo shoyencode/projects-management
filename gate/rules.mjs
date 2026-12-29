@@ -86,11 +86,12 @@ export function examine({ files, description, pendingBefore, pendingAfter, tests
     else for (const name of outsideFiles(test)) refusals.push(`${test.path} uses "${name}". In specs/, only use packages, app.json and other files of specs/.`);
   }
 
+  // First, because GitHub cuts the status that shows these reasons.
+  const deleted = deletedTests(testsBefore, tests);
+  if (deleted.length > 0) sensitive.push(`acceptance test deleted or renamed ("${deleted[0]}"${deleted.length > 1 ? ` and ${deleted.length - 1} more` : ''})`);
   const reserved = reservedFiles(codeowners);
   const touched = paths.filter((path) => isHelper(path) || isGuide(path) || reserved.some((pattern) => pattern.test(path)));
   if (touched.length > 0) sensitive.push(`reserved files (${touched.slice(0, 3).join(', ')}${touched.length > 3 ? '…' : ''})`);
-  const deleted = deletedTests(testsBefore, tests);
-  if (deleted.length > 0) sensitive.push(`acceptance test deleted or renamed ("${deleted[0]}"${deleted.length > 1 ? ` and ${deleted.length - 1} more` : ''})`);
   const lines = files.filter(({ path }) => path !== 'package-lock.json').reduce((total, file) => total + file.lines, 0);
   if (lines > maxLines) sensitive.push(`${lines} changed lines, over the limit of ${maxLines}`);
   return { refusals, sensitive };

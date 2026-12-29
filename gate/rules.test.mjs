@@ -100,6 +100,10 @@ test('asks for the owner when an acceptance test is gone, not when one is added,
   };
   for (const [name, after] of Object.entries(kept)) assert.deepEqual(examined(after), [], name);
 
+  // Before the reserved files, whose names could push it out of the status of GitHub.
+  const both = examine(pr({ files: files('specs/support.ts'), testsBefore: [{ path: 'specs/home.spec.ts', content: home }] })).sensitive;
+  assert.deepEqual(both.map((reason) => reason.split(' ')[0]), ['acceptance', 'reserved']);
+
   // The same title in two files makes two tests. A title that is not written out is known by its name, or by its file.
   assert.equal(examined({ 'specs/a.spec.ts': home }, { 'specs/a.spec.ts': home, 'specs/b.spec.ts': home }).length, 1);
   for (const content of ['for (const title of titles) test(title, async () => {});', "import { test as it } from './support';\nit('Shows', async () => {});"]) {
