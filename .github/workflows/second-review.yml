@@ -1,0 +1,53 @@
+name: second-review
+
+# Started by hand: tries a second reviewer on known cases (improvement/second-review), one stage at a time.
+# A stage reviews each case once at most, and a new run only does what the earlier ones left. To delete once the trial is over.
+on:
+  workflow_dispatch:
+    inputs:
+      stage:
+        description: '1 and 2: the second reviewer, twice. 3: the current one, to compare.'
+        type: choice
+        options: ['1', '2', '3']
+        required: true
+
+permissions: {}
+
+concurrency:
+  group: second-review
+
+jobs:
+  review:
+    # Never a second attempt: it would hide the answers of the first. Start a new run instead.
+    if: >-
+      github.ref == 'refs/heads/main' && github.run_attempt == 1
+      && (github.actor == github.repository_owner || github.actor == vars.AGENTS_ACCOUNT)
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    permissions: { actions: read, contents: read }
+    environment:
+      name: factory
+      deployment: false
+    steps:
+      - run: touch "$RUNNER_TEMP/answers.jsonl" # First: a run that fails before any review has no answer to lose.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - run: node improvement/second-review/trial.mjs
+        env:
+          STEP: plan
+          EARLIER: ${{ runner.temp }}/earlier.json
+          GH_TOKEN: ${{ github.token }}
+      - run: node improvement/second-review/trial.mjs # The only step with a secret. The cases are read, never started.
+        env:
+          STEP: review
+          EARLIER: ${{ runner.temp }}/earlier.json
+          ANSWERS: ${{ runner.temp }}/answers.jsonl
+          STAGE: ${{ inputs.stage }}
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: answers
+          path: ${{ runner.temp }}/answers.jsonl
+          if-no-files-found: error
+          retention-days: 90

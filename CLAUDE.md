@@ -12,6 +12,7 @@ The tool that runs all the projects of the owner: instructions of the Claude Pro
 - `.github/workflows/project-*.yml`: checks shared by the repositories of all projects.
 - `watch/collect.mjs`: collects the sources, without AI. The result is published in the branch `data`, file `watch/latest.md`.
 - `improvement/secret-rule/`: trial of a new wording of `gate/reviewer.md`, started by hand (`compare-reviews.yml`). Its cases never change after the first run.
+- `improvement/second-review/`: trial of a second reviewer on known faults, started by hand, one stage at a time (`second-review.yml`). Its reviewer and its cases never change after the first run.
 - `settings.json`: what must be able to change without touching the code.
 - `setup.ps1`: one-time setup, run by the owner on Windows.
 
