@@ -1,1 +1,4 @@
+trial/lfs.big filter=lfs diff=lfs merge=lfs -text
+trial/ident ident
+trial/wte working-tree-encoding=UTF-16 text
 * text=auto eol=lf
