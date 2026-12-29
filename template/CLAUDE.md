@@ -37,6 +37,8 @@ Stay under 400 lines per pull request, otherwise it waits for the owner's approv
 
 The gate always reads the version on `main`: changing it in your branch has no effect before the owner approves. Only the gate can write to `main`.
 
+Never dismiss a review of the owner, not even an old approval: the gate already ignores an approval given before the last commit.
+
 ## What the gate says
 
 Its status is called `gate`, on the last commit of the pull request:

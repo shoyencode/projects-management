@@ -47,9 +47,29 @@ export function readReviews(github, repository, number) {
   return reviews;
 }
 
-/** A dismissed review counts too: agents can dismiss the reviews of the owner. */
-export function hasObjected(reviews, owner) {
-  return reviews.some((review) => review.user?.login === owner && ['CHANGES_REQUESTED', 'DISMISSED'].includes(review.state));
+/**
+ * Whether the owner ever asked for changes. Dismissing that request does not lift it: agents can dismiss the reviews
+ * of the owner. A dismissed approval is no objection, but GitHub gives both the same state.
+ */
+export function hasObjected({ github, repository, number, reviews, owner }) {
+  const answers = reviews.filter((review) => review.user?.login === owner);
+  if (answers.some((review) => review.state === 'CHANGES_REQUESTED')) return true;
+  const dismissed = answers.filter((review) => review.state === 'DISMISSED');
+  if (dismissed.length === 0) return false;
+  const before = readStatesBeforeDismissal(github, repository, number);
+  return dismissed.some((review) => before.get(review.id) !== 'approved'); // Unknown: an objection.
+}
+
+/** Only the history of the pull request says what a review was before it was dismissed. */
+function readStatesBeforeDismissal(github, repository, number) {
+  const states = new Map();
+  for (let page = 1, events; page === 1 || events.length > 0; page += 1) {
+    events = github.api('GET', `repos/${repository}/issues/${number}/timeline?per_page=100&page=${page}`);
+    for (const { event, dismissed_review: review } of events) {
+      if (event === 'review_dismissed' && review?.review_id) states.set(review.review_id, review.state);
+    }
+  }
+  return states;
 }
 
 /**

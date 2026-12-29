@@ -20,7 +20,7 @@ function verdict(data, { key = 'secret', number = 7, sha = 'abc', user = BOT } =
   return { user, state: 'COMMENTED', body: github.calls[0].body.body };
 }
 
-async function run({ brief = {}, verification = 'success', reviews = [], during = [], runs = [RUN], answer = ANSWER, merged = true, head = 'abc' } = {}) {
+async function run({ brief = {}, verification = 'success', reviews = [], during = [], runs = [RUN], timeline = [], answer = ANSWER, merged = true, head = 'abc' } = {}) {
   let reviewed = 0;
   const github = fakeGitHub({
     [`GET ${HERE}/pulls/7`]: { state: 'open', title: 'feat: button', body: 'Closes #4\n', head: { sha: head, ref: 'claude/button' } },
@@ -29,6 +29,10 @@ async function run({ brief = {}, verification = 'success', reviews = [], during 
       return [...reviews, ...(reviewed > 0 ? during : [])].slice((page - 1) * 100, page * 100);
     },
     [`GET ${HERE}/actions/runs\\?.*`]: { workflow_runs: runs },
+    [`GET ${HERE}/issues/7/timeline.*`]: (path) => {
+      const page = Number(new URLSearchParams(path.split('?')[1]).get('page'));
+      return timeline.slice((page - 1) * 100, page * 100);
+    },
     [`GET ${HERE}/issues/4`]: { title: 'Button', body: 'Criterion: a button.' },
   });
   const merges = [];
@@ -141,6 +145,28 @@ test('an objection of the owner holds an ordinary change until they approve this
   assert.equal((await run({ reviews: [objection, APPROVAL] })).merges.length, 1);
   for (const harmless of [{ ...objection, user: { login: 'agents' } }, { ...objection, state: 'COMMENTED' }]) {
     assert.equal((await run({ reviews: [harmless] })).merges.length, 1);
+  }
+});
+
+test('a dismissed approval is no objection, a dismissed request for changes still is', async () => {
+  const review = { ...APPROVAL, id: 1, state: 'DISMISSED' };
+  const dismissal = (state, id = 1) => ({ event: 'review_dismissed', dismissed_review: { review_id: id, state } });
+  const others = Array(100).fill({ event: 'committed' });
+  assert.equal((await run({ reviews: [review], timeline: [...others, dismissal('approved')] })).merges.length, 1); // On the second page.
+  // It does not count as an approval either.
+  assert.deepEqual((await run({ brief: { sensitive: ['x'] }, reviews: [review], timeline: [dismissal('approved')] })).merges, []);
+  for (const [reviews, timeline] of [
+    [[review], [dismissal('changes_requested')]],
+    [[review], []], // Nothing says what it was.
+    [[review], [dismissal(undefined)]],
+    [[review], [dismissal('approved', 2)]], // Another review.
+    [[{ ...review, id: undefined }], [dismissal('approved', undefined)]],
+    [[review, { ...review, id: 2 }], [dismissal('approved'), dismissal('changes_requested', 2)]],
+    [[{ ...APPROVAL, id: 3, state: 'CHANGES_REQUESTED' }, review], [dismissal('approved')]],
+  ]) {
+    const held = await run({ reviews, timeline });
+    assert.deepEqual([held.statuses, held.merges], [['pending'], []], JSON.stringify(timeline));
+    assert.match(held.result, /first make the changes they asked for/);
   }
 });
 
