@@ -1,7 +1,7 @@
 // An approval that the owner gave with a click in the chat, sent to GitHub in their name.
 // GitHub and the gate then read a normal "Approve": their checks and rules stay the same.
-// Every agent can start this, and nothing here can prove that the owner really clicked. So what could open
-// the keys of every project waits a day, and GitHub writes to the owner without going through an agent.
+// Every agent can start this, and nothing here can prove that the owner really clicked. So a click
+// waits a day, and GitHub writes to the owner without going through an agent.
 
 import { TOPIC } from '../factory/create-repo.mjs';
 import { hasObjected, readReviews } from '../gate/pr.mjs';
@@ -13,8 +13,6 @@ const EXPIRY = 72 * HOUR;
 const ROBOT = 'github-actions[bot]';
 const CLICK = /^([\w.-]+\/[\w.-]+)#([1-9]\d*) ([0-9a-f]{40}) (cmsg_\w+)$/;
 
-/** In a project, what decides about approvals or runs next to the keys. Everything in the tool does. */
-const isKey = (path) => /^(\.github(\/|$)|conditions\.json$)/i.test(path);
 const marker = (run) => `<!-- click: ${run} -->`;
 
 export function readClick(title) {
@@ -31,13 +29,18 @@ function readAll(github, path) {
   return found;
 }
 
+/** The tool or a project. GitHub also answers to other capitals and to old names: only the exact name counts. */
+function isOurs({ github, repository: tool, owner }, repository) {
+  if (repository === tool) return true;
+  const details = github.find(`repos/${repository}`);
+  return details?.full_name === repository && details.owner?.login === owner && Boolean(details.topics?.includes(TOPIC));
+}
+
 /** Refuses anything but the exact commit that the card showed. */
-function check({ github, repository: tool, owner, agentsAccount }, { repository, number, sha }) {
+function check(tools, { repository, number, sha }) {
+  const { github, owner, agentsAccount } = tools;
   const here = `repos/${repository}`;
-  if (repository !== tool) {
-    const details = github.find(here);
-    if (details?.owner?.login !== owner || !details.topics?.includes(TOPIC)) throw new Error(`${repository} is not a project of the factory.`);
-  }
+  if (!isOurs(tools, repository)) throw new Error(`${repository} is not a project of the factory.`);
   const pr = github.api('GET', `${here}/pulls/${number}`);
   if (pr.state !== 'open' || pr.draft || pr.base.ref !== 'main') throw new Error('The pull request is closed, a draft, or not aimed at main.');
   if (pr.head.sha !== sha) throw new Error('The pull request has a new commit: it needs a new click.');
@@ -46,11 +49,11 @@ function check({ github, repository: tool, owner, agentsAccount }, { repository,
   return { approved: reviews.some(({ state }) => state === 'APPROVED') };
 }
 
-function mustWait({ github, repository: tool }, { repository, number }) {
-  if (repository === tool) return true;
-  const files = readAll(github, `repos/${repository}/pulls/${number}/files`);
-  // GitHub lists 3,000 files at most: the others stay unknown.
-  return files.length >= 3000 || files.some(({ filename, previous_filename: previous }) => isKey(filename) || isKey(previous ?? ''));
+/** Closed, aimed elsewhere, or its commit replaced then put back: the owner may have seen, or stopped, something else. */
+function hasMoved({ github }, { repository, number }, since) {
+  // GitHub keeps two histories, and its documentation does not say which one holds a change of target.
+  const history = ['events', 'timeline'].flatMap((name) => readAll(github, `repos/${repository}/issues/${number}/${name}`));
+  return history.some(({ event, created_at: at }) => /^(closed|reopened|head_ref_)|base/.test(event) && !(Date.parse(at) < since));
 }
 
 function approve({ github }, { repository, number, sha, card }, url) {
@@ -75,46 +78,50 @@ export function receive(tools, title, run) {
   const count = countToday(tools, run);
   if (count > perDay) throw new Error(`${count} clicks in 24 hours, over the maximum of ${perDay}. Wait, or approve in GitHub.`);
   if (check(tools, click).approved) return 'Already approved.';
-  const waits = mustWait(tools, click);
   const name = `${click.repository}#${click.number}`;
   // GitHub sends this to the owner by email. Written first: without it, nothing is approved.
   const notice = local.api('POST', `repos/${tool}/issues`, {
-    title: `${waits ? 'Approval in 24 hours' : 'Approved by click'}: ${name}`,
+    title: `Approval in 24 hours: ${name}`,
     body: [
-      `@${owner}, an agent reports that you clicked to approve https://github.com/${name}, commit \`${click.sha.slice(0, 7)}\`.`,
-      waits
-        ? '**It takes effect in 24 hours. To stop it, reply to this email with STOP**: any reply stops every approval that waits.'
-        : 'It takes effect now. If you did not click, tell the main Project.',
+      `@${owner}, an agent reports that you clicked to approve https://github.com/${name}, at this commit: https://github.com/${click.repository}/commit/${click.sha}`,
+      '**It takes effect in 24 hours. To stop it, reply to this email with STOP before then**: any reply stops every approval that waits.',
       `Card: ${click.card}\nRun: ${run.url}`,
       marker(run.id),
     ].join('\n\n'),
   });
-  if (waits) return `Waits 24 hours. Notice: #${notice.number}`;
-  approve(tools, click, run.url);
-  local.api('PATCH', `repos/${tool}/issues/${notice.number}`, { state: 'closed' });
-  return `Approved. Notice: #${notice.number}`;
+  return `Waits 24 hours. Notice: #${notice.number}`;
 }
 
 const date = (time) => `${new Date(time).toISOString().slice(0, 19)}Z`;
 
-/** The clicks of the last days, read from the runs: GitHub dates them, and nobody can edit them. */
+/**
+ * The clicks of the last days, read from the runs: GitHub dates them, and nobody can edit them. Agents can cancel a run or
+ * edit a notice: a click is "sound", and can be applied, only if everything is in place. To stop it, its name is enough.
+ */
 function readClicks(tools) {
   const { local, repository: tool, owner, agentsAccount, now } = tools;
   const since = date(now - EXPIRY);
   const runs = [];
   for (let page = 1; page === 1 || runs.length === (page - 1) * 100; page += 1) {
-    runs.push(...local.api('GET', `repos/${tool}/actions/workflows/approve.yml/runs?created=%3E${since}&per_page=100&page=${page}`).workflow_runs);
+    const found = local.api('GET', `repos/${tool}/actions/workflows/approve.yml/runs?created=%3E${since}&per_page=100&page=${page}`);
+    // GitHub shows 1,000 at most: a click could hide behind the others.
+    if (found.total_count >= 1000) throw new Error('Too many runs of approve.yml to read them all. Use GitHub to refuse the pull request.');
+    runs.push(...found.workflow_runs);
   }
   const notices = readAll(local, `repos/${tool}/issues?state=all&since=${since}`).filter((issue) => issue.user?.login === ROBOT);
-  return runs.flatMap((run) => {
-    const notice = notices.find((issue) => issue.body?.includes(marker(run.id)));
+  const clicks = runs.flatMap((run) => {
+    if (!CLICK.test(run.display_title) || run.head_branch !== 'main') return [];
+    // Any workflow of a branch can write as the robot: a notice younger than the end of the run is a copy.
+    const notice = notices.find((issue) => issue.body?.includes(marker(run.id)) && Date.parse(issue.created_at) <= Date.parse(run.updated_at));
     const sound =
-      notice && CLICK.test(run.display_title) && run.event === 'workflow_dispatch' && run.head_branch === 'main' && run.conclusion === 'success' && run.run_attempt === 1 &&
+      notice && run.event === 'workflow_dispatch' && run.conclusion === 'success' && run.run_attempt === 1 &&
       [owner, agentsAccount].includes(run.actor?.login) &&
       // A tag can be named "main" too: only the versions of this workflow that main had can be trusted.
       ['ahead', 'identical'].includes(local.find(`repos/${tool}/compare/${run.head_sha}...main`)?.status);
-    return sound ? [{ click: readClick(run.display_title), run, notice }] : [];
+    return [{ click: readClick(run.display_title), run, notice, sound: Boolean(sound) }];
   });
+  // Sound ones first: a stop must not run out of time on the others.
+  return { clicks: clicks.sort((a, b) => b.sound - a.sound), notices };
 }
 
 function close({ local, repository }, { notice }, body) {
@@ -123,9 +130,9 @@ function close({ local, repository }, { notice }, body) {
   return `#${notice.number}: ${body}`;
 }
 
-/** When the owner answered a notice. Agents can delete a comment, not the trace of it. */
-function readAnswers({ local, repository, owner }, clicks) {
-  return clicks.flatMap(({ notice }) => {
+/** When the owner answered a notice, a copy included. Agents can delete a comment, not the trace of it. */
+function readAnswers({ local, repository, owner }, notices) {
+  return notices.flatMap((notice) => {
     const issue = `repos/${repository}/issues/${notice.number}`;
     const comments = readAll(local, `${issue}/comments`).filter(({ user }) => user?.login === owner);
     const deleted = readAll(local, `${issue}/timeline`).filter(({ event }) => event === 'comment_deleted');
@@ -135,16 +142,18 @@ function readAnswers({ local, repository, owner }, clicks) {
 
 /** Applies the clicks whose day is over. */
 export function applyDue(tools) {
-  const clicks = readClicks(tools);
-  const waiting = clicks.filter(({ notice }) => notice.state === 'open');
+  const { clicks, notices } = readClicks(tools);
+  const waiting = clicks.filter(({ sound, notice }) => sound && notice.state === 'open');
   if (waiting.length === 0) return [];
   // An agent could cancel the stop that an answer started: look at the answers again.
-  const answers = readAnswers(tools, clicks);
+  const answers = readAnswers(tools, notices);
   return waiting.flatMap((click) => {
     const since = Date.parse(click.run.created_at);
     try {
       if (answers.some((at) => !(at < since))) return stopOne(tools, click);
-      if (tools.now - since < DELAY) return [];
+      // From the end of the run: it may have waited for a machine for hours before it wrote to the owner.
+      if (!(tools.now - Date.parse(click.run.updated_at) >= DELAY)) return [];
+      if (hasMoved(tools, click.click, since)) throw new Error('The pull request was closed, aimed elsewhere or rewritten since the click.');
       if (!check(tools, click.click).approved) approve(tools, click.click, click.run.html_url);
     } catch (error) {
       return close(tools, click, `Not approved. ${error.message.split('\n')[0]}`);
@@ -155,25 +164,26 @@ export function applyDue(tools) {
 
 /** Asks for changes in the name of the owner: GitHub then blocks the merge, and this commit can never be approved by a click. */
 function stopOne(tools, found) {
-  const { repository, number, sha } = found.click;
-  const pr = tools.github.api('GET', `repos/${repository}/pulls/${number}`);
-  if (pr.state === 'open' && pr.head.sha === sha) {
-    tools.github.api('POST', `repos/${repository}/pulls/${number}/reviews`, { commit_id: sha, event: 'REQUEST_CHANGES', body: 'Stopped by the owner.' });
-  } else if (found.notice.state === 'closed') return [];
-  return close(tools, found, 'Stopped.');
+  const { click: { repository, number, sha }, notice } = found;
+  // The name of a run can hold anything, even the repository of someone else.
+  const pr = isOurs(tools, repository) && tools.github.find(`repos/${repository}/pulls/${number}`);
+  const blocks = pr && pr.state === 'open' && pr.head.sha === sha;
+  if (blocks) tools.github.api('POST', `repos/${repository}/pulls/${number}/reviews`, { commit_id: sha, event: 'REQUEST_CHANGES', body: 'Stopped by the owner.' });
+  if (notice && (blocks || notice.state === 'open')) return close(tools, found, 'Stopped.');
+  return blocks ? `${repository}#${number}: Stopped.` : [];
 }
 
 /**
- * Stops everything that is not merged yet, even when an agent closed its notice. Anyone may ask for it: at worst,
+ * Stops everything that is not merged yet, whatever agents did to its notice or its run. Anyone may ask for it: at worst,
  * a new commit and a new click are needed.
  */
 export function stopAll(tools) {
   const failures = [];
-  const results = readClicks(tools).flatMap((click) => {
+  const results = readClicks(tools).clicks.flatMap((found) => {
     try {
-      return stopOne(tools, click);
+      return stopOne(tools, found);
     } catch (error) {
-      failures.push(`#${click.notice.number}: ${error.message}`);
+      failures.push(`${found.click.repository}#${found.click.number}: ${error.message}`);
       return [];
     }
   });
