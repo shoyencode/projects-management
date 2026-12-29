@@ -45,6 +45,11 @@ for (const [name, text] of Object.entries(files)) {
     assert.ok(parts[1].trim().length <= INSTRUCTIONS_MAX, `${parts[1].trim().length} characters`);
   });
 
+  test(`${name}: no placeholder that Project settings refuses`, () => {
+    // A placeholder of main.md was refused there (issue 19). Write (name) or NAME instead.
+    assert.deepEqual(text.split(SEPARATOR)[1].match(/<[^<>\n]+>|\{\{[^{}\n]+\}\}/g) ?? [], []);
+  });
+
   test(`${name}: threads know their rules`, () => {
     section(text, 'If you are a thread');
     section(text, 'Never allowed');
