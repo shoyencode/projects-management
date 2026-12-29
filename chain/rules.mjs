@@ -3,11 +3,11 @@
 
 import { execFileSync } from 'node:child_process';
 
-/** What decides: the workflows, the click, this folder and its measure, the files that they load, and what sets the rights of the projects. */
+/** What decides: the workflows, the click, this folder and its measure, the files that they load, the text that the review of every project follows, and what sets the rights of the projects. */
 const CORE = new RegExp([
   /^(approval|chain|improvement\/chain-measure)(\/|$)/,
   /(^|\/)\.github(\/|$)/,
-  /^(setup\.ps1|settings\.json|gate\/review\.mjs|factory\/(github|create-repo)\.mjs|template\/conditions\.json|testing\/fake-github\.mjs)$/,
+  /^(setup\.ps1|settings\.json|gate\/review(er\.md|\.mjs)|factory\/(github|create-repo)\.mjs|template\/conditions\.json|testing\/fake-github\.mjs)$/,
   /(^|\/)(package(-lock)?\.json|npm-shrinkwrap\.json|\.npmrc|\.gitattributes|\.gitmodules)$/,
 ].map(({ source }) => source).join('|'));
 const ACCESS = /secrets\s*(\.\w|\[)|\b(FACTORY|AGENTS|APPROVAL|CLOUDFLARE_API|CLAUDE_CODE_OAUTH)_TOKEN\b|\bGATE_KEY\b|\bpermissions['"]?\s*:|ruleset|bypass_actors|collaborators/i;
