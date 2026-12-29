@@ -4,7 +4,8 @@ import { chmod, mkdir, rename, rm, symlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { createRepository, writeList } from '../testing/pending-repository.mjs';
-import { readAfterMerge, readDiff } from './preview.mjs';
+import { readAfterMerge, readForReview } from './preview.mjs';
+import { examine } from './rules.mjs';
 
 const path = 'specs/pending.json';
 const TITLES = ['A', 'B', 'C', 'D', 'E', 'F'];
@@ -79,7 +80,7 @@ test('lists every file that the merge changes, and shows it whole to the reviewe
   await writeFile(at('src', 'shared'), 'hidden\n'.repeat(3));
   await writeFile(at('odd\t\n"name'), 'one\n');
   await writeFile(at('.empty'), '');
-  await writeFile(at('picture'), Buffer.from([0, 1, 2]));
+  await writeFile(at('picture.PNG'), Buffer.from([0, 1, 2]));
   await symlink('src', at('link'));
   git('init', '--quiet', at('module'));
   git('-C', at('module'), 'commit', '--quiet', '--allow-empty', '-m', 'inside');
@@ -92,11 +93,58 @@ test('lists every file that the merge changes, and shows it whole to the reviewe
 
   const { files } = await readAfterMerge({ address, base, sha, path });
   const short = files.map((file) => `${file.path} ${file.lines}${file.removed ? ' removed' : ''}`).sort();
-  assert.deepEqual(short, ['.empty 0', 'link 1', 'module 1', 'odd\t\n"name 1', 'picture 0', 'src/gone 20 removed', 'src/new 0', 'src/old 0 removed', 'src/shared 23']);
-  const diff = await readDiff({ address, base, sha });
+  assert.deepEqual(short, ['.empty 0', 'link 1', 'module 1', 'odd\t\n"name 1', 'picture.PNG 0', 'src/gone 20 removed', 'src/new 0', 'src/old 0 removed', 'src/shared 23']);
+  const { diff } = await readForReview({ address, base, sha });
   assert.match(diff, /\+hidden/); // Whatever .gitattributes says.
   assert.match(diff, /rename from src\/old/);
   assert.doesNotMatch(diff, /later/);
   // A commit that GitHub no longer gives: nothing is read elsewhere.
-  await assert.rejects(readDiff({ address, base, sha: '1'.repeat(40) }));
+  await assert.rejects(readForReview({ address, base, sha: '1'.repeat(40) }));
+});
+
+const PROGRAM = `// \0\n${'run();\n'.repeat(600)}`;
+const DESCRIPTION = 'Closes #4\n\n## Verified\nAll.\n\n## Not verified\nNothing.\n';
+
+/** What the owner is asked, then what the reviewer gets. */
+async function judge(t, branch, main) {
+  const commits = await createRepository(t, branch, main);
+  const { files } = await readAfterMerge({ ...commits, path });
+  const { sensitive } = examine({ files, description: DESCRIPTION, pendingBefore: [], pendingAfter: [], tests: [], codeowners: '', robot: false, maxLines: 400 });
+  return { files, sensitive, ...(await readForReview(commits)) };
+}
+
+test('a program with a null character counts all its lines, and is shown', async (t) => {
+  const { files, sensitive, diff } = await judge(t, async (at) => {
+    await writeFile(at('b.ts'), PROGRAM);
+    await writeFile(at('c.data'), PROGRAM);
+  });
+  assert.deepEqual(files.map(({ path, lines }) => [path, lines]), [['b.ts', 601], ['c.data', 601]]);
+  assert.deepEqual(sensitive, ['1202 changed lines, over the limit of 400']);
+  assert.equal(diff.match(/^\+run\(\);$/gm).length, 1200);
+  assert.ok(!diff.includes('\0'));
+});
+
+test('an image renamed into a program counts as a new file, and is shown', async (t) => {
+  const start = (at) => writeFile(at('logo.png'), PROGRAM);
+  const { address, base: first } = await createRepository(t, () => {}, start);
+  const git = (...args) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', ...args], { cwd: address, encoding: 'utf8' }).trim();
+  git('mv', 'logo.png', 'logo.ts');
+  git('commit', '--quiet', '-m', 'rename');
+  const commits = { address, base: first, sha: git('rev-parse', 'HEAD') };
+  const { files } = await readAfterMerge({ ...commits, path });
+  assert.deepEqual(files, [{ path: 'logo.png', lines: 0, removed: true }, { path: 'logo.ts', lines: 601, removed: false }]);
+  assert.match((await readForReview(commits)).diff, /^\+run\(\);$/m);
+});
+
+test('the copy for the reviewer holds every file as merged, whatever .gitattributes says', async (t) => {
+  const contents = { 'hidden.ts': 'one\n', 'id.ts': '$Id$ $Format:%H$\n', 'end.ts': 'two\n', 'folder/in.ts': 'three\n' };
+  const { archive } = await judge(t, async (at, git) => {
+    await mkdir(at('src', 'folder'), { recursive: true });
+    for (const [name, content] of Object.entries(contents)) await writeFile(at('src', name), content);
+    git('add', '.');
+    await writeFile(at('src', '.gitattributes'), 'hidden.ts export-ignore\nfolder export-ignore\nid.ts ident export-subst\nend.ts text eol=crlf\n');
+  }, (at) => writeFile(at('later.ts'), 'main moved on\n'));
+  const read = (name) => execFileSync('tar', ['-xzO', `code/${name}`], { input: archive, encoding: 'utf8' });
+  for (const [name, content] of Object.entries(contents)) assert.equal(read(`src/${name}`), content, name);
+  assert.equal(read('later.ts'), 'main moved on\n');
 });
