@@ -6,7 +6,6 @@ import { pullRequest } from './pr.mjs';
 import { examine } from './rules.mjs';
 
 const PENDING = 'specs/pending.json';
-const LARGE = 2 ** 20;
 const CONFLICT = 'Conflict with main: bring the branch up to date.';
 
 /** @returns {Promise<{ result: string, brief?: object }>} brief: what the next steps need, if they must run. */
@@ -20,19 +19,21 @@ export async function prepare(number, { github, repository, state, url, readAfte
   if (pr.mergeable === false) return { result: setStatus('failure', CONFLICT) };
 
   const base = github.api('GET', `${here}/git/ref/heads/main`).object.sha;
+  // From the objects of Git: GitHub's "contents" follows links, gives nothing from 1 MiB on, and converts what is not UTF-8.
   const content = (path, ref) => {
-    const file = github.find(`${here}/contents/${path}?ref=${ref}`);
-    if (!file) return '';
     const stop = () => { throw new Error(`${path} ${ref === base ? 'on main' : 'in this branch'} cannot be read whole, or is a link.`); };
-    if (file.type !== 'file') stop();
-    const decode = ({ content: text }) => Buffer.from(text ?? '', 'base64');
-    const whole = decode(github.api('GET', `${here}/git/blobs/${file.sha}`));
-    if (createHash('sha1').update(`blob ${whole.length}\0`).update(whole).digest('hex') !== file.sha) stop();
-    // From 1 MiB on, GitHub gives no content here. For a link, it gives the start of the target, but Git holds its name.
-    // It also replaces what is not UTF-8, perhaps not one for one as Node does.
-    const text = (bytes) => bytes.toString().replace(/\uFFFD+/g, '\uFFFD');
-    if (file.encoding === 'none' ? whole.length < LARGE : text(whole) !== text(decode(file))) stop();
-    return whole.toString();
+    let file = { mode: '040000', sha: ref };
+    for (const name of path.split('/')) {
+      if (file.mode !== '040000') stop();
+      const { tree, truncated } = github.api('GET', `${here}/git/trees/${file.sha}`);
+      file = tree.find((entry) => entry.path === name);
+      if (!file && !truncated) return '';
+      if (!file) stop();
+    }
+    if (!file.mode.startsWith('100')) stop();
+    const bytes = Buffer.from(github.api('GET', `${here}/git/blobs/${file.sha}`).content, 'base64');
+    if (createHash('sha1').update(`blob ${bytes.length}\0`).update(bytes).digest('hex') !== file.sha) stop();
+    return bytes.toString();
   };
   const conditions = readConditions(content('conditions.json', base));
   // Neither the list of the branch, which may be older than main, nor GitHub's reading of it, which follows links:

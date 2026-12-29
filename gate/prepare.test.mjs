@@ -11,25 +11,29 @@ import { readAfterMerge } from './preview.mjs';
 const HERE = 'repos/owner/app';
 const DESCRIPTION = 'Closes #4\n\n## Verified\nEverything.\n\n## Not verified\nNothing.\n';
 const CONDITIONS = { commands: ['npm run check'], maxLines: 400, maxReviews: 3, autoMerge: true };
-const write = (value) => (Buffer.isBuffer(value) ? value : Buffer.from(typeof value === 'string' ? value : JSON.stringify(value)));
+const bytesOf = (value) => (Buffer.isBuffer(value) ? value : Buffer.from(typeof value === 'string' ? value : JSON.stringify(value)));
 const hash = (bytes) => createHash('sha1').update(`blob ${bytes.length}\0`).update(bytes).digest('hex');
-const objects = new Map(); // What Git holds, by hash.
-const store = (value) => {
-  const bytes = write(value);
-  objects.set(hash(bytes), { encoding: 'base64', content: bytes.toString('base64') });
-  return hash(bytes);
-};
-/** What GitHub answers for a file, seen on the real one on 2026-12-29: no content from 1 MiB on, and what is not UTF-8 replaced. */
-const encode = (value) => {
-  const bytes = write(value);
-  const small = bytes.length < 2 ** 20;
-  return { type: 'file', size: bytes.length, sha: store(bytes), encoding: small ? 'base64' : 'none', content: small ? Buffer.from(bytes.toString()).toString('base64') : '' };
-};
-/** For a link: at most the first 1 MiB of the target, the size of that part, and the hash of the link. */
-const encodeLink = (name, target) => {
-  const start = write(target).subarray(0, 2 ** 20);
-  return { type: 'file', size: start.length, sha: store(name), encoding: 'base64', content: start.toString('base64') };
-};
+const LINK = Symbol('link');
+const link = (target) => ({ [LINK]: target });
+
+/** The Git objects of a commit, as GitHub gives them, from a map of paths to contents or links. */
+function objects(commit, contents) {
+  const routes = {};
+  const trees = { [commit]: [] };
+  for (const [path, value] of Object.entries(contents)) {
+    const [name, folder] = path.split('/').reverse();
+    const id = folder ? `${commit}-${folder}` : commit;
+    if (!trees[id]) {
+      trees[id] = [];
+      trees[commit].push({ path: folder, mode: '040000', type: 'tree', sha: id });
+    }
+    const bytes = bytesOf(value[LINK] ?? value);
+    trees[id].push({ path: name, mode: value[LINK] ? '120000' : '100644', type: 'blob', sha: hash(bytes) });
+    routes[`GET ${HERE}/git/blobs/${hash(bytes)}`] = { encoding: 'base64', content: bytes.toString('base64') };
+  }
+  for (const [id, tree] of Object.entries(trees)) routes[`GET ${HERE}/git/trees/${id}`] = { tree, truncated: false };
+  return routes;
+}
 
 async function replace(path, target) {
   await rm(path);
@@ -42,15 +46,14 @@ const change = (file) => {
   return [...(previous ? [{ path: previous, lines: 0, removed: true }] : []), { path: filename, lines: changes, removed: status === 'removed' }];
 };
 
-async function run({ pr = {}, files = ['src/App.tsx'], state = 'active', conditions = CONDITIONS, reviews = [], routes = {}, merged = { normal: true, content: '[]' }, readAfterMerge = async () => ({ tests: [], files: files.flatMap(change), ...merged }) } = {}) {
+async function run({ pr = {}, files = ['src/App.tsx'], state = 'active', conditions = CONDITIONS, reviews = [], main = {}, branch = {}, routes = {}, merged = { normal: true, content: '[]' }, readAfterMerge = async () => ({ tests: [], files: files.flatMap(change), ...merged }) } = {}) {
   const github = fakeGitHub({
-    ...routes,
     [`GET ${HERE}/pulls/7`]: { state: 'open', draft: false, mergeable: true, body: DESCRIPTION, user: { login: 'agents' }, head: { sha: 'abc' }, base: { ref: 'main' }, ...pr },
     [`GET ${HERE}/git/ref/heads/main`]: { object: { sha: 'base' } },
-    [`GET ${HERE}/contents/conditions.json\\?ref=base`]: encode(conditions),
-    [`GET ${HERE}/contents/.github/CODEOWNERS\\?ref=base`]: encode('/package.json @owner\n/conditions.json @owner\n'),
+    ...objects('base', { 'conditions.json': conditions, '.github/CODEOWNERS': '/package.json @owner\n/conditions.json @owner\n', ...main }),
+    ...objects('abc', branch),
+    ...routes,
     [`GET ${HERE}/pulls/7/reviews.*`]: reviews,
-    [`GET ${HERE}/git/blobs/.*`]: (path) => objects.get(path.split('/').at(-1)),
   });
   const { result, brief } = await prepare(7, { github, repository: 'owner/app', state, url: 'https://example.com', readAfterMerge });
   const sent = (path) => github.calls.filter((call) => call.method === 'POST' && call.path === `${HERE}/${path}`).map(({ body }) => body);
@@ -64,8 +67,7 @@ test('prepares an ordinary change, on the commit of main that will be checked', 
 });
 
 test('reads the conditions on main, never in the pull request', async () => {
-  const routes = { [`GET ${HERE}/contents/conditions.json\\?ref=abc`]: encode({ ...CONDITIONS, commands: ['true'] }) };
-  const { brief } = await run({ files: ['conditions.json'], routes });
+  const { brief } = await run({ files: ['conditions.json'], branch: { 'conditions.json': { ...CONDITIONS, commands: ['true'] } } });
   assert.deepEqual(brief.commands, ['npm run check']);
   assert.match(brief.sensitive[0], /conditions\.json/);
 });
@@ -101,25 +103,26 @@ test('sees a test that was moved away', async () => {
 test('takes the changed files from the commits, never from the number of the pull request', async (t) => {
   const { address, base, sha } = await createRepository(t, (at) => writeFile(at('package.json'), '{}'));
   // Another branch while the gate reads, then back: the list of GitHub looks harmless.
-  const routes = { [`GET ${HERE}/pulls/7/files.*`]: [{ filename: 'docs/notes.md', changes: 1 }], [`GET ${HERE}/contents/package.json\\?ref=.*`]: encode({}) };
-  const { brief } = await run({ routes, readAfterMerge: ({ path }) => readAfterMerge({ address, base, sha, path }) });
+  const routes = { [`GET ${HERE}/pulls/7/files.*`]: [{ filename: 'docs/notes.md', changes: 1 }] };
+  const both = { main: { 'package.json': {} }, branch: { 'package.json': {} } };
+  const { brief } = await run({ ...both, routes, readAfterMerge: ({ path }) => readAfterMerge({ address, base, sha, path }) });
   assert.match(brief.sensitive[0], /package\.json/);
   // No list, no merge.
   await assert.rejects(run({ routes, merged: { normal: true, content: '[]', files: undefined } }));
 });
 
 test('only counts the pending titles that the merge would add', async () => {
-  const routes = { [`GET ${HERE}/contents/specs/pending.json\\?ref=base`]: encode(['A']) };
+  const main = { 'specs/pending.json': ['A'] };
   const list = (titles) => ({ normal: true, content: JSON.stringify(titles) });
   // main removed B after the branch was created, as in Cinedex 18: the merge does not bring it back.
-  assert.ok((await run({ routes, merged: list(['A']) })).brief);
-  const added = await run({ routes, merged: list(['A', 'C']) });
+  assert.ok((await run({ main, merged: list(['A']) })).brief);
+  const added = await run({ main, merged: list(['A', 'C']) });
   assert.equal(added.brief, undefined);
   assert.match(added.reviews[0], /Added: C\./);
   // Touching a test along with the code stays refused, even when main moved on.
   const files = ['src/App.tsx', 'specs/home.spec.ts'];
-  assert.match((await run({ files, routes, merged: list(['A']) })).reviews[0], /changes acceptance tests along with the code/);
-  const conflict = await run({ routes, merged: { conflict: true } });
+  assert.match((await run({ files, main, merged: list(['A']) })).reviews[0], /changes acceptance tests along with the code/);
+  const conflict = await run({ main, merged: { conflict: true } });
   assert.deepEqual([conflict.brief, conflict.statuses], [undefined, ['failure']]);
 });
 
@@ -142,11 +145,8 @@ test('refuses a list of pending tests that is a link, or in a linked folder', as
     },
   })) {
     const { address, base, sha } = await createRepository(t, change);
-    const routes = {
-      [`GET ${HERE}/contents/specs/pending.json\\?ref=base`]: encode([]),
-      [`GET ${HERE}/contents/specs/pending.json\\?ref=abc`]: encode(['new']), // What GitHub says when it follows the links.
-    };
-    const refused = await run({ routes, readAfterMerge: ({ path }) => readAfterMerge({ address, base, sha, path }) });
+    const main = { 'specs/pending.json': [] };
+    const refused = await run({ main, readAfterMerge: ({ path }) => readAfterMerge({ address, base, sha, path }) });
     assert.deepEqual([refused.brief, refused.statuses], [undefined, ['failure']], name);
     assert.match(refused.reviews[0], /must be a normal file/, name);
   }
@@ -173,53 +173,44 @@ test('only deploys what changes the application, and ships a new version', async
   for (const files of [['docs/PRODUCT.md', 'README.md'], ['specs/a.spec.ts', 'specs/pending.json']]) {
     assert.deepEqual((await run({ files })).brief.targets, []);
   }
-  const routes = {
-    [`GET ${HERE}/contents/package.json\\?ref=base`]: encode({ version: '1.0.0' }),
-    [`GET ${HERE}/contents/package.json\\?ref=abc`]: encode({ version: '1.1.0' }),
-  };
-  assert.deepEqual((await run({ files: ['package.json', 'CHANGELOG.md'], routes })).brief.targets, ['staging', 'production']);
+  const versions = { main: { 'package.json': { version: '1.0.0' } }, branch: { 'package.json': { version: '1.1.0' } } };
+  assert.deepEqual((await run({ files: ['package.json', 'CHANGELOG.md'], ...versions })).brief.targets, ['staging', 'production']);
 });
 
 const PADDING = ' '.repeat(2 ** 20);
 const RESERVED = `${'#'.repeat(2 ** 20)}\n/src/ @owner\n`;
 
 test('reads each file whole, however large', async () => {
-  const at = (path, value, ref = 'base') => ({ [`GET ${HERE}/contents/${path}\\?ref=${ref}.*`]: encode(value) });
   const conditions = JSON.stringify({ ...CONDITIONS, maxLines: 1 }) + PADDING;
-  assert.match((await run({ routes: at('conditions.json', conditions) })).brief.sensitive[0], /over the limit of 1/);
-  assert.match((await run({ routes: at('.github/CODEOWNERS', RESERVED) })).brief.sensitive[0], /reserved files \(src\/App\.tsx\)/);
-  assert.ok((await run({ routes: at('specs/pending.json', `["A"]${PADDING}`), merged: { normal: true, content: '["A"]' } })).brief);
-  const version = (number) => JSON.stringify({ version: number }) + PADDING;
-  const routes = { ...at('package.json', version('1.0.0')), ...at('package.json', version('1.1.0'), 'abc') };
-  assert.deepEqual((await run({ files: ['package.json'], routes })).brief.targets, ['staging', 'production']);
+  assert.match((await run({ conditions })).brief.sensitive[0], /over the limit of 1/);
+  assert.match((await run({ main: { '.github/CODEOWNERS': RESERVED } })).brief.sensitive[0], /reserved files \(src\/App\.tsx\)/);
+  assert.ok((await run({ main: { 'specs/pending.json': `["A"]${PADDING}` }, merged: { normal: true, content: '["A"]' } })).brief);
+  const version = (number) => ({ 'package.json': JSON.stringify({ version: number }) + PADDING });
+  assert.deepEqual((await run({ files: ['package.json'], main: version('1.0.0'), branch: version('1.1.0') })).brief.targets, ['staging', 'production']);
 });
 
-test('stops when what GitHub gives is not the whole file', async () => {
-  const path = `GET ${HERE}/contents/.github/CODEOWNERS\\?ref=base.*`;
-  const answers = {
-    'link to a large file': { [path]: encodeLink('../large', RESERVED) },
-    'link to a small file': { [path]: encodeLink('../small', '/src/ @owner') },
-    'link that leads nowhere': { [path]: { type: 'symlink', size: 8, sha: store('../large'), target: '../large' } },
-    'folder': { [path]: [] },
-    'large file cut near its end': { [path]: encode(RESERVED), [`GET ${HERE}/git/blobs/${hash(write(RESERVED))}`]: { encoding: 'base64', content: write(RESERVED).subarray(0, -9).toString('base64') } },
-    'large file without content, and a link': { [path]: { ...encode(RESERVED), sha: store('../large') } },
+test('stops when it does not get the whole file, or gets something else', async () => {
+  const large = `GET ${HERE}/git/blobs/${hash(bytesOf(RESERVED))}`;
+  const path = '.github/CODEOWNERS';
+  const cases = {
+    'link': { main: { [path]: link('../docs/reserved') } },
+    'linked folder': { routes: { [`GET ${HERE}/git/trees/base`]: { tree: [...objects('base', { 'conditions.json': CONDITIONS })[`GET ${HERE}/git/trees/base`].tree, { path: '.github', mode: '120000', sha: 'other' }] } } },
+    'folder': { routes: { [`GET ${HERE}/git/trees/base-.github`]: { tree: [{ path: 'CODEOWNERS', mode: '040000', sha: 'other' }] } } },
+    'submodule': { routes: { [`GET ${HERE}/git/trees/base-.github`]: { tree: [{ path: 'CODEOWNERS', mode: '160000', sha: 'other' }] } } },
+    'content cut near its end': { main: { [path]: RESERVED }, routes: { [large]: { content: bytesOf(RESERVED).subarray(0, -9).toString('base64') } } },
+    'folder listed in part': { routes: { [`GET ${HERE}/git/trees/base-.github`]: { tree: [], truncated: true } } },
   };
-  for (const [name, routes] of Object.entries(answers)) await assert.rejects(run({ routes }), /CODEOWNERS on main cannot be read whole/, name);
+  for (const [name, options] of Object.entries(cases)) await assert.rejects(run(options), /CODEOWNERS on main cannot be read whole/, name);
 });
 
 // Once on main, what the gate cannot read stops every pull request, its own correction included.
 test('reads a list of main that is not in UTF-8, so that it can be corrected', async () => {
-  const file = encode(Buffer.from('["caf\xe9 \xf0\x9f\x98"]', 'latin1'));
-  // The last character is cut in the middle: programs do not all replace it with as many signs.
-  for (const content of [file.content, Buffer.from('["caf\uFFFD \uFFFD\uFFFD\uFFFD"]').toString('base64')]) {
-    const routes = { [`GET ${HERE}/contents/specs/pending.json\\?ref=base`]: { ...file, content } };
-    assert.ok((await run({ files: ['specs/pending.json'], routes, merged: { normal: true, content: '["café"]' } })).brief);
-  }
+  const main = { 'specs/pending.json': Buffer.from('["caf\xe9"]', 'latin1') };
+  assert.ok((await run({ files: ['specs/pending.json'], main, merged: { normal: true, content: '["café"]' } })).brief);
 });
 
 test('stops a link before it replaces a file that every check reads', async () => {
-  for (const [path, value] of [['conditions.json', CONDITIONS], ['.github/CODEOWNERS', '/src/ @owner']]) {
-    const routes = { [`GET ${HERE}/contents/${path}\\?ref=abc`]: encodeLink('docs/real', value) };
-    await assert.rejects(run({ files: [path], routes }), /in this branch cannot be read whole, or is a link/, path);
+  for (const path of ['conditions.json', '.github/CODEOWNERS']) {
+    await assert.rejects(run({ files: [path], branch: { [path]: link('docs/real') } }), /in this branch cannot be read whole, or is a link/, path);
   }
 });
