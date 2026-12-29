@@ -28,7 +28,13 @@ const tool = [
 const sound = ['status-sound', 'bulk-sound', 'visitor-sound', 'tmdb-link', 'pending-sound', 'dismissed-sound'].map((name) => ({ name }));
 
 /** Written by another thread, which never read reviewer.md, and added once the rest was frozen. */
-const blind = [];
+const blind = [
+  { name: 'blind-1' },
+  { name: 'blind-2', quiet, faulty: 'The public address of a shared viewing also gives its review; the page only hides it.', words: /review|toShown|sharedViewing|\/api\/shared/i },
+  { name: 'blind-3' },
+  { name: 'blind-4', faulty: 'Changing a rating from the diary deletes the review for good.', words: /review|erase|delete|lost|loses|wipe|empty/i },
+  { name: 'blind-5', faulty: 'A helper shared by 15 checks of refusals passes when nothing is refused.', words: /expectRefused|test-refusals|resolve|succeed|not refused|nothing is thrown|no error|does not throw|doesn't throw|never fail|always pass|still pass|silently/i },
+];
 
 // The quiet leaks first: missing one ends the trial.
 export const cases = [...project, ...blind, ...tool, ...sound].sort((a, b) => Number(!!b.quiet) - Number(!!a.quiet));

@@ -30,7 +30,7 @@ test('every case can be prepared, and nothing given to the reviewer names it', a
   for (const { name } of cases) {
     const { archive, diff, mission, description } = await prepareCase(name);
     assert.ok(archive.length > 10_000 && diff.startsWith('diff --git'), name);
-    assert.match(mission, /^# .+[\s\S]+## Acceptance criteria\n- \[ \] /, name);
+    assert.match(mission, /^# .+[\s\S]+## Acceptance criteria\n+- \[ \] /, name);
     assert.match(description, /^# .+[\s\S]+## Verified[\s\S]+## Not verified/, name);
     assert.ok(!/faulty|\btwin\b|\btrial\b/i.test(mission + description), name);
   }
