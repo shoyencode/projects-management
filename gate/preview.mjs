@@ -10,8 +10,11 @@ import { join } from 'node:path';
 import { dirname } from 'node:path/posix';
 
 // Git takes any file that holds a null character for an image: no lines, no content. Only these names may be treated so.
-const MEDIA = ['png', 'jpg', 'jpeg', 'gif', 'webp', 'avif', 'ico', 'bmp', 'woff', 'woff2', 'ttf', 'otf', 'eot', 'mp3', 'mp4', 'webm', 'ogg', 'wav', 'pdf'];
-const isMedia = (path) => MEDIA.includes(path.split('.').at(-1).toLowerCase());
+const MEDIA = [
+  'png', 'jpg', 'jpeg', 'gif', 'webp', 'avif', 'heic', 'ico', 'icns', 'bmp', 'tif', 'tiff', 'woff', 'woff2', 'ttf', 'otf', 'eot',
+  'mp3', 'm4a', 'aac', 'flac', 'ogg', 'opus', 'wav', 'mp4', 'm4v', 'mov', 'webm', 'pdf',
+];
+const isMedia = (path) => new RegExp(`\\.(${MEDIA.join('|')})$`, 'i').test(path);
 
 /** Wins over every .gitattributes of the project, which can hide a file, its number of lines, or change its copy. */
 const ATTRIBUTES = [
@@ -52,7 +55,7 @@ async function withMerge({ address, token, base, sha }, read) {
     GIT_CONFIG_KEY_0: 'http.https://github.com/.extraheader',
     GIT_CONFIG_VALUE_0: `authorization: basic ${Buffer.from(`x-access-token:${token}`).toString('base64')}`,
   };
-  const git = (...args) => execFileSync('git', args, { cwd: folder, env: { ...process.env, ...access }, encoding: 'utf8', maxBuffer: 2 ** 26, stdio: ['ignore', 'pipe', 'pipe'] });
+  const git = (...args) => execFileSync('git', args, { cwd: folder, env: { ...process.env, ...access }, encoding: 'utf8', maxBuffer: 2 ** 28, stdio: ['ignore', 'pipe', 'pipe'] });
   try {
     git('clone', '--quiet', '--bare', address, '.');
     await mkdir(join(folder, 'info'), { recursive: true });

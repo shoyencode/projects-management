@@ -124,16 +124,33 @@ test('a program with a null character counts all its lines, and is shown', async
   assert.ok(!diff.includes('\0'));
 });
 
-test('an image renamed into a program counts as a new file, and is shown', async (t) => {
-  const start = (at) => writeFile(at('logo.png'), PROGRAM);
-  const { address, base: first } = await createRepository(t, () => {}, start);
+/** What the gate reads when a branch changes a file that main already has. */
+async function change(t, [name, content], ...command) {
+  const { address, base } = await createRepository(t, () => {}, (at) => writeFile(at(name), content));
   const git = (...args) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', ...args], { cwd: address, encoding: 'utf8' }).trim();
-  git('mv', 'logo.png', 'logo.ts');
-  git('commit', '--quiet', '-m', 'rename');
-  const commits = { address, base: first, sha: git('rev-parse', 'HEAD') };
-  const { files } = await readAfterMerge({ ...commits, path });
-  assert.deepEqual(files, [{ path: 'logo.png', lines: 0, removed: true }, { path: 'logo.ts', lines: 601, removed: false }]);
-  assert.match((await readForReview(commits)).diff, /^\+run\(\);$/m);
+  git(...command);
+  git('commit', '--quiet', '-m', 'change');
+  const commits = { address, base, sha: git('rev-parse', 'HEAD') };
+  return { ...(await readAfterMerge({ ...commits, path })), ...(await readForReview(commits)) };
+}
+
+test('an image renamed into a program counts as a new file, and is shown', async (t) => {
+  for (const name of ['logo.ts', 'png']) {
+    const { files, diff } = await change(t, ['logo.png', PROGRAM], 'mv', 'logo.png', name);
+    assert.deepEqual(files, [{ path: 'logo.png', lines: 0, removed: true }, { path: name, lines: 601, removed: false }]);
+    assert.match(diff, /^\+run\(\);$/m);
+  }
+});
+
+test('images, fonts, sounds and videos keep counting no line', async (t) => {
+  const names = ['a.HEIC', 'b.icns', 'c.woff2', 'd.flac', 'e.mov'];
+  const { files } = await judge(t, async (at) => { for (const name of names) await writeFile(at(name), PROGRAM); });
+  assert.deepEqual(files.map(({ path, lines }) => [path, lines]), names.map((name) => [name, 0]));
+});
+
+test('a large file can be deleted', async (t) => {
+  const { files } = await change(t, ['large.zip', Buffer.alloc(70 * 2 ** 20, 'x')], 'rm', '--quiet', 'large.zip');
+  assert.deepEqual(files, [{ path: 'large.zip', lines: 1, removed: true }]);
 });
 
 test('the copy for the reviewer holds every file as merged, whatever .gitattributes says', async (t) => {
