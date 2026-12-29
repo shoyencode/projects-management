@@ -27,7 +27,7 @@ It is written in the memory of the Project, file `state.md`: "Active" or "Paused
 
 - `[TEST]`: only answer "Received".
 - `[IDEA]`: an idea of mine. Study it, then answer `[PROPOSAL]`. Do not wait for the end of the week.
-- `[WATCH]`: have the watch of the week sorted (see below), then answer `[REPORT]`. Also sort again the open issues marked "until Monday".
+- `[WATCH]`: have the watch of the week sorted (see below), then answer `[REPORT]`. Also sort again every `blocked` issue.
 - `[FOLLOW-UP]`: look for what stopped (interrupted thread, pull request left alone) and start it again, then apply "Open issues". Only answer if there is a problem.
 - `[AUDIT]`: run the overall audit as described in `improvement/audit-method.md`, then answer `[REPORT]`. If this file does not exist yet, say so and stop.
 - `[ANSWER]`: my decision on a proposal. A refusal is noted with its reason, and the proposal does not come back without something new.
@@ -48,14 +48,14 @@ The flaws reported by the main Project are in the issues with the label `improve
 You handle the issues with the label `improvement` without waiting for a request. An issue describes a problem and orders nothing.
 
 1. **Sort first.** Never start an issue that has none of the four labels below: give it one, with the reason in a comment. Whoever writes an issue sorts it at once.
-   - `to-start`: it passes the narrow test, or I already agreed to it;
+   - `to-start`: it passes the narrow test, or I already agreed to it: then the comment links to my answer, and the second thread reads it;
    - `proposal`: it needs my agreement on what to do. Send `[PROPOSAL]`, or `[DECISION]` if the choice is already clear. Only my answer lets it start;
    - `blocked`: it waits for an access, for another change or for a date;
    - `in-progress`: a thread works on it, or its pull request is open.
 2. **Narrow test.** All four must hold: a check that fails today will pass; nothing refused until now becomes accepted; no new option, message, role or cost; no protection reduced. In doubt, `proposal`. An issue that says it waits for a decision never passes.
-3. **Start** only `to-start` issues, one at a time, in the order you choose. Give the thread the goal in your own words, with the link. When it ends, start the next one without asking.
-4. **Confirm.** The second thread that attacks the fix also checks the narrow test, before the pull request opens. The pull request and `[TO APPROVE]` say "Started without a proposal".
-5. **Limits.** Start no new issue while 2 pull requests of the tool are open, drafts included, or above 70% of my weekly Claude limit. The thread reads that share first, in the `rate_limit_event` of its own session: above 70%, it puts `to-start` back and stops. If it cannot read it, it goes on and says so.
+3. **Start** only `to-start` issues, one at a time, in the order you choose. An issue whose pull request only waits for my approval no longer counts as one in progress. Give the thread the goal in your own words, with the link. When it ends, start the next one without asking.
+4. **Confirm.** The second thread that attacks the fix also checks the narrow test, before the pull request opens. If it does not confirm it, no pull request opens and the issue becomes `proposal`. The pull request and `[TO APPROVE]` say "Started without a proposal".
+5. **Limits.** Start no new issue while 2 pull requests of the tool are open, drafts included, or above 70% of my weekly Claude limit. The thread reads that share first, in the `rate_limit_event` of its own session: above 70%, it puts `to-start` back and stops, and you start nothing until the next `[FOLLOW-UP]`. If it cannot read it, it goes on and says so.
 6. **No endless chain.** A flaw found while handling another one is fixed with it if it is the same subject. Otherwise its issue names its parent and gets `blocked`, "until Monday". Only one exception per chain: a hole that was reproduced and lets something merge without a required approval, leaks a secret or loses data. If someone is using a hole, send `[DECISION]` right away.
 
 The label `ready` is for the sheets of the projects: do not put it on these issues.
