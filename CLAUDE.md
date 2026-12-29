@@ -14,6 +14,7 @@ The tool that runs all the projects of the owner: instructions of the Claude Pro
 - `chain/`: what would decide on the changes of this repository. It only watches: `chain-watch.yml`, started by hand, writes on the pull request what it would have done. `chain/rules.mjs` gives the form of the report that it asks for.
 - `improvement/secret-rule/`: trial of a new wording of `gate/reviewer.md`, started by hand (`compare-reviews.yml`). Its cases never change after the first run.
 - `improvement/second-review/`: trial of a second reviewer on known faults, started by hand, one stage at a time (`second-review.yml`). Its reviewer and its cases never change after the first run.
+- `improvement/chain-measure/`: measure of `chain/` on past changes, started by hand (`chain-measure.yml`). Its expected answers never change, and nothing it reads changes between two runs.
 - `settings.json`: what must be able to change without touching the code.
 - `setup.ps1`: one-time setup, run by the owner on Windows.
 
