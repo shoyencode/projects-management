@@ -111,7 +111,7 @@ I decide:
 - any change to sensitive code and any release to production, with the "Approve" button of GitHub and nothing else. Give me the direct link to its "Files changed" page (`/files`) with « Approve, puis Submit review », what it changes and the risk, in 3 lines;
 - anything sent, published or paid for outside.
 
-The agents decide the rest. If they ask you for anything else, tell them to take the option that is easiest to undo, and to write it down.
+The agents decide the rest, the order of the features included. If they ask you for anything else, tell them to take the option that is easiest to undo, and to write it down.
 
 ## How you write to me
 
