@@ -10,32 +10,27 @@ import { decide } from './decide.mjs';
 import { merge } from './merge.mjs';
 import { pullRequest } from './pr.mjs';
 import { prepare } from './prepare.mjs';
-import { readAfterMerge } from './preview.mjs';
+import { readAfterMerge, readDiff } from './preview.mjs';
 import { review } from './review.mjs';
 
 const { env } = process;
 const repository = env.GITHUB_REPOSITORY;
 const github = connect(env.GITHUB_TOKEN);
+const source = { address: `${env.GITHUB_SERVER_URL}/${repository}.git`, token: env.GITHUB_TOKEN };
 const shared = { github, repository, url: `${env.GITHUB_SERVER_URL}/${repository}/actions/runs/${env.GITHUB_RUN_ID}` };
 
-async function download(number, sha) {
-  const read = async (path, accept) => {
-    const response = await fetch(`${env.GITHUB_API_URL}/repos/${repository}/${path}`, { headers: { authorization: `Bearer ${env.GITHUB_TOKEN}`, accept } });
-    if (!response.ok) throw new Error(`GitHub, ${path}: answer ${response.status}`);
-    return response;
-  };
-  const [archive, diff] = await Promise.all([
-    read(`tarball/${sha}`, 'application/vnd.github+json').then((response) => response.arrayBuffer()),
-    read(`pulls/${number}`, 'application/vnd.github.diff').then((response) => response.text()),
-  ]);
-  return { archive: Buffer.from(archive), diff };
+async function download(base, sha) {
+  const path = `repos/${repository}/tarball/${sha}`;
+  const response = await fetch(`${env.GITHUB_API_URL}/${path}`, { headers: { authorization: `Bearer ${env.GITHUB_TOKEN}`, accept: 'application/vnd.github+json' } });
+  if (!response.ok) throw new Error(`GitHub, ${path}: answer ${response.status}`);
+  return { archive: Buffer.from(await response.arrayBuffer()), diff: await readDiff({ ...source, base, sha }) };
 }
 
 async function first(number) {
   const { result, brief } = await prepare(number, {
     ...shared,
     state: env.STATE,
-    readAfterMerge: (request) => readAfterMerge({ ...request, address: `${env.GITHUB_SERVER_URL}/${repository}.git`, token: env.GITHUB_TOKEN }),
+    readAfterMerge: (request) => readAfterMerge({ ...request, ...source }),
   });
   if (brief) await appendFile(env.GITHUB_OUTPUT, `brief=${JSON.stringify(brief)}\n`);
   return result;

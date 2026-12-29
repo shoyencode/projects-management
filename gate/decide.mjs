@@ -33,7 +33,7 @@ export async function decide(brief, { github, reviewer, download, merge, setting
     const issue = mission && github.find(`${here}/issues/${mission}`);
     const answer = await reviewer(
       {
-        ...(await download(number, sha)),
+        ...(await download(base, sha)),
         mission: issue ? `# ${issue.title}\n\n${issue.body ?? ''}` : 'No mission: automatic update of the dependencies.',
         description: `# ${pr.title}\n\n${pr.body ?? ''}`,
       },
@@ -57,7 +57,10 @@ export async function decide(brief, { github, reviewer, download, merge, setting
     return setStatus('pending', `Waiting for the approval of ${owner}${again}: ${sensitive.join('; ')}`);
   }
 
-  // 3. Merge exactly what was checked. If main moved on meanwhile, check again on top of it.
+  // 3. Merge exactly what was checked, if it is still what the pull request asks for.
+  const now = github.api('GET', `${here}/pulls/${number}`);
+  if (now.state !== 'open' || now.head.sha !== sha || now.base?.ref !== 'main') return setStatus('pending', 'The pull request changed meanwhile: not merged.');
+  // If main moved on meanwhile, check again on top of it.
   const mention = pr.body?.match(/^(?:closes|refs) #\d+/im)?.[0] ?? '';
   const start = (workflow, inputs) => github.api('POST', `${here}/actions/workflows/${workflow}/dispatches`, { ref: 'main', inputs });
   if (!(await merge({ base, sha, message: `${pr.title} (#${number})\n\n${mention}` }))) {

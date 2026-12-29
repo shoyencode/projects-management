@@ -19,13 +19,16 @@ function outsideFiles({ path, content }) {
   });
 }
 
-/** Patterns of CODEOWNERS: "/folder/", "/file" or "/name*.ext", all from the root of the repository. */
+/**
+ * Patterns of CODEOWNERS: "/folder/", "/file" or "/name*.ext", all from the root of the repository. Each reserves that
+ * name, which can be a link in place of a folder, and all that a folder of that name holds. The globs of Node skip hidden files.
+ */
 export function reservedFiles(codeowners) {
   return codeowners
     .split('\n')
     .filter((line) => line.startsWith('/'))
-    .map((line) => line.split(/\s+/)[0].slice(1))
-    .map((pattern) => (pattern.endsWith('/') ? `${pattern}**` : pattern));
+    .map((line) => line.split(/\s+/)[0].slice(1).replace(/\/$/, ''))
+    .map((pattern) => new RegExp(`^${pattern.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replaceAll('*', '[^/]*')}(/|$)`));
 }
 
 function section(description, title) {
@@ -61,7 +64,7 @@ export function examine({ files, description, pendingBefore, pendingAfter, tests
   }
 
   const reserved = reservedFiles(codeowners);
-  const touched = paths.filter((path) => isHelper(path) || reserved.some((pattern) => posix.matchesGlob(path, pattern)));
+  const touched = paths.filter((path) => isHelper(path) || reserved.some((pattern) => pattern.test(path)));
   if (touched.length > 0) sensitive.push(`reserved files (${touched.slice(0, 3).join(', ')}${touched.length > 3 ? '…' : ''})`);
   const lines = files.filter(({ path }) => path !== 'package-lock.json').reduce((total, file) => total + file.lines, 0);
   if (lines > maxLines) sensitive.push(`${lines} changed lines, over the limit of ${maxLines}`);
