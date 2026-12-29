@@ -1,0 +1,85 @@
+name: chain-watch
+
+# Says what the chain would decide on a pull request of this repository. It merges nothing, approves nothing and holds
+# no key that could. Started by hand, once the report of the attack is on the pull request: each start uses Claude quota.
+on:
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: Number of the pull request
+        type: string
+        required: true
+
+permissions: {}
+
+concurrency:
+  group: chain-watch-${{ inputs.pr }}
+
+jobs:
+  prepare:
+    if: github.ref == 'refs/heads/main' && (github.actor == github.repository_owner || github.actor == vars.AGENTS_ACCOUNT)
+    runs-on: ubuntu-slim
+    timeout-minutes: 3
+    permissions: { contents: read, pull-requests: read }
+    outputs:
+      sha: ${{ steps.find.outputs.sha }}
+      base: ${{ steps.find.outputs.base }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - id: find
+        run: node chain/watch.mjs
+        env:
+          STEP: prepare
+          PR: ${{ inputs.pr }}
+          GITHUB_TOKEN: ${{ github.token }}
+
+  verify: # Runs the code of the pull request: no secret, read-only access.
+    needs: prepare
+    if: needs.prepare.outputs.sha
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions: { contents: read }
+    cache-mode: none
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.prepare.outputs.base }}
+          fetch-depth: 0
+          persist-credentials: false
+      - run: git -c user.name=chain -c user.email=chain@users.noreply.github.com merge --no-ff -m trial "$SHA"
+        env:
+          SHA: ${{ needs.prepare.outputs.sha }}
+      # A copy for each file stops an accident, not an attack: a test can still write in the shared folder.
+      - name: Each test file in its own copy
+        run: |
+          failed=0
+          mapfile -d '' tests < <(git ls-files -z '*.test.mjs')
+          for file in "${tests[@]}"; do
+            copy=$(mktemp -d)
+            cp -r . "$copy"
+            (cd "$copy" && node --test "./$file") || failed=1
+          done
+          [ "${#tests[@]}" -gt 0 ] && [ "$failed" -eq 0 ]
+
+  judge:
+    needs: [prepare, verify]
+    if: always() && needs.prepare.outputs.sha
+    runs-on: ubuntu-slim
+    timeout-minutes: 14
+    permissions: { contents: read, pull-requests: write }
+    environment:
+      name: factory
+      deployment: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { fetch-depth: 0, persist-credentials: false }
+      - run: node chain/watch.mjs # From main. The pull request is read, never started.
+        env:
+          STEP: judge
+          PR: ${{ inputs.pr }}
+          SHA: ${{ needs.prepare.outputs.sha }}
+          BASE: ${{ needs.prepare.outputs.base }}
+          VERIFICATION: ${{ needs.verify.result }}
+          GITHUB_TOKEN: ${{ github.token }}
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}

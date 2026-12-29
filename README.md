@@ -69,6 +69,8 @@ Your approval is enough: GitHub then merges the pull request by itself, as soon 
 
 If something must change first, choose "Request changes", not "Approve" with a remark: an approval merges even if a remark comes with it. Nothing merges until you approve the corrected version.
 
+A chain also says, on a pull request, whether it would have merged it without you. It only watches: your "Approve" is still needed for everything.
+
 ## Conditions of success
 
 Every repository has a file `conditions.json`: the commands that must succeed, the number of lines above which you are asked, and whether merges are automatic. To add a condition, ask the coordinator, for example « exige que la page d'accueil de X se charge en moins de 2 secondes ». The change waits for your "Approve".

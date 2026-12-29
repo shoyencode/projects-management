@@ -12,6 +12,7 @@ The tool that runs all the projects of the owner: instructions of the Claude Pro
 - `hosting/`: one file per host, with the same operations. The job that builds a project has no secret, and the one with the secrets runs nothing of the project. `cloudflare-build.mjs` lists what a build may ask for. `package.json` fixes the version of `cf`, installed by the deployment only.
 - `.github/workflows/project-*.yml`: checks shared by the repositories of all projects.
 - `watch/collect.mjs`: collects the sources, without AI. The result is published in the branch `data`, file `watch/latest.md`.
+- `chain/`: what would decide on the changes of this repository. It only watches: `chain-watch.yml`, started by hand, writes on the pull request what it would have done. `chain/rules.mjs` gives the form of the report that it asks for.
 - `improvement/secret-rule/`: trial of a new wording of `gate/reviewer.md`, started by hand (`compare-reviews.yml`). Its cases never change after the first run.
 - `improvement/second-review/`: trial of a second reviewer on known faults, started by hand, one stage at a time (`second-review.yml`). Its reviewer and its cases never change after the first run.
 - `settings.json`: what must be able to change without touching the code.

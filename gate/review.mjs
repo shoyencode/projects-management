@@ -52,7 +52,8 @@ export async function removeLinks(folder) {
   await Promise.all(entries.filter((entry) => entry.isSymbolicLink()).map((entry) => rm(join(entry.parentPath, entry.name))));
 }
 
-export async function review({ archive, mission, description, diff }, { model, effort, claudeCode }) {
+/** prompt and schema: another reviewer than the one of the projects, such as the judge of chain/. */
+export async function review({ archive, mission, description, diff }, { model, effort, claudeCode }, { prompt = new URL('reviewer.md', import.meta.url), schema = SCHEMA } = {}) {
   const folder = await mkdtemp(join(tmpdir(), 'review-'));
   await mkdir(join(folder, 'code'));
   await Promise.all([
@@ -71,7 +72,7 @@ export async function review({ archive, mission, description, diff }, { model, e
     [
       '--yes', `@anthropic-ai/claude-code@${claudeCode}`,
       '-p', 'Review this pull request.',
-      '--system-prompt-file', fileURLToPath(new URL('reviewer.md', import.meta.url)),
+      '--system-prompt-file', fileURLToPath(prompt),
       '--model', model,
       '--effort', effort,
       '--tools', 'Read,Grep,Glob',
@@ -82,7 +83,7 @@ export async function review({ archive, mission, description, diff }, { model, e
       '--disable-slash-commands',
       '--no-session-persistence',
       '--output-format', 'json',
-      '--json-schema', JSON.stringify(SCHEMA),
+      '--json-schema', JSON.stringify(schema),
     ],
     { cwd: folder, encoding: 'utf8', timeout: 11 * 60_000, maxBuffer: 32 * 1024 * 1024, env: { PATH, HOME, CLAUDE_CODE_OAUTH_TOKEN } },
   );

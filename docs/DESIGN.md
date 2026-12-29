@@ -70,6 +70,20 @@ A release to production does not copy the database, because the releases of a pu
 
 The host and the database are replaceable modules, chosen in `settings.json`. Changing the kind of database would still be real work: this separation reduces it, it does not remove it.
 
+## The chain of the tool, watching only
+
+The owner wants to click only for extreme subjects, and chose to let a review judge almost everything. `chain/` says what would then happen to a change of this repository. **Today it decides nothing:** every change still waits for the owner.
+
+1. A second thread attacks the change, and writes a report on its exact commit. Without it, nothing starts.
+2. Fixed rules (`chain/rules.mjs`) make a change wait whatever the review says: the files that decide or that set the rights of the projects, a line about a key or a right, a link or a content that is not text, more than 400 lines.
+3. Claude (`chain/judge.md`) looks for faults, says whether the change has one of six effects, and clears one by one the lines of the programs and of the instructions. A doubt or a missing answer waits. It can only add a wait.
+
+The six effects: a key or a right added or widened, a check loosened, more things that count as the agreement of the owner, data lost or leaked, a first release without a click, a change of this list.
+
+**What the owner gives up once it decides:** a mistake of the review could change what counts as their agreement, or let a hidden leak through, and every project follows at once. The report cannot be trusted alone either: all agents write with the same account.
+
+**Not there yet, and needed before it decides:** the key that merges, the reading of the owner's approval, signed answers, tests that cannot reach each other, and the step that takes the projects back to the version before. They come together, with their own approval, after the measure.
+
 ## A tool that improves itself
 
 | Level | What improves | From what |
