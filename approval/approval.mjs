@@ -73,12 +73,15 @@ function countToday({ local, repository, now }, run) {
 
 /** A click just arrived. @param {object} tools github: signed in as the owner, local: as this repository's robot. */
 export function receive(tools, title, run) {
-  const { local, repository: tool, owner, perDay } = tools;
+  const { local, repository: tool, owner, perDay, now } = tools;
   const click = readClick(title);
   const count = countToday(tools, run);
   if (count > perDay) throw new Error(`${count} clicks in 24 hours, over the maximum of ${perDay}. Wait, or approve in GitHub.`);
   if (check(tools, click).approved) return 'Already approved.';
   const name = `${click.repository}#${click.number}`;
+  // While the run waited for a machine, a workflow of a branch could write a copy of the notice in advance.
+  const copies = readAll(local, `repos/${tool}/issues?state=all&since=${date(now - EXPIRY)}`).filter((issue) => issue.body?.includes(marker(run.id)));
+  if (copies.length > 0) throw new Error('A copy of the notice of this click was written before it.');
   // GitHub sends this to the owner by email. Written first: without it, nothing is approved.
   const notice = local.api('POST', `repos/${tool}/issues`, {
     title: `Approval in 24 hours: ${name}`,

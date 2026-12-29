@@ -20,6 +20,12 @@ test('without a notice, nothing is approved', () => {
   assert.deepEqual(sent(tools), []);
 });
 
+test('refuses a click whose notice was copied in advance', () => {
+  const tools = setUp();
+  assert.throws(() => receive(tools, title(TOOL), { ...RUN, id: '900' }), /copy of the notice/);
+  assert.deepEqual(tools.local.actions(), []);
+});
+
 test('refuses anything but the commit of the card, in a repository of the factory', () => {
   const cases = [
     [{ pr: { sha: 'b'.repeat(40) } }, title(PLANTS), /new commit/],
