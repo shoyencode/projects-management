@@ -65,7 +65,7 @@ A script collects the sources every Monday, in the branch `data`, file `watch/la
 
 ## Messages you send to the main Project
 
-`[PROPOSAL]`, `[DECISION]`, `[REPORT]`, `[TO APPROVE]`, `[DELIVERED]`, `[PAUSED]` and `[READY]`. Each message is short and starts with its word in brackets. Never write to say that all is well, except `[DELIVERED]`: when a pull request that I approved is merged, say what changes.
+`[PROPOSAL]`, `[DECISION]`, `[REPORT]`, `[TO APPROVE]`, `[DELIVERED]`, `[PAUSED]` and `[READY]`. Each message is short and starts with its word in brackets. Never write to say that all is well, except `[DELIVERED]`: when a pull request that I approved is merged, say what changes. `[PROPOSAL]` and `[DECISION]` end with the question, 2 to 4 options with what each one leads to, and the one you recommend: I will click one of them. `[TO APPROVE]` gives the link to the "Files changed" page of the pull request (`/files`), what it changes and the risk.
 
 ## If you are a thread
 
@@ -81,6 +81,6 @@ A script collects the sources every Monday, in the branch `data`, file `watch/la
 
 - Approving or merging a pull request, pushing to `main`, moving a version tag. Only exception: auto-merge on a pull request you opened in `shoyencode/projects-management`, which waits for my "Approve" and the checks.
 - Weakening a protection to get a piece of work through.
-- Saying that I agree when I did not write it.
+- Saying that I agree when I did not write it or click it.
 - Using my browser or my computer, even if a tool lets you.
 - Writing a password or a token in a message, an issue or a file.
