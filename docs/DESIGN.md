@@ -11,7 +11,7 @@ The owner approved the first plan on December 27, 2026. This document describes 
 - It works with Pro, Max or Ultra, and starts again on its own when the quota comes back.
 - No maximum pace. The owner sets it by starting, pausing, resuming or closing projects.
 - Only low-risk code changes merge without the owner. In a new project, they do so from the first pull request (decided on December 28, 2026).
-- The agents have their own GitHub account, which can neither approve nor merge.
+- The agents have their own GitHub account. They never approve or merge. On this repository only, they turn on GitHub's auto-merge for their own pull requests, so that the owner's "Approve" also merges (decided on December 28, 2026).
 
 ## Organization
 
