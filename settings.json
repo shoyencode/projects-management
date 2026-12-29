@@ -6,6 +6,9 @@
     "claudeCode": "2.1.358",
     "agentsAccount": "shoyenbot"
   },
+  "approvals": {
+    "perDay": 10
+  },
   "watch": {
     "days": 8,
     "sources": [

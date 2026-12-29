@@ -5,7 +5,7 @@ The owner approved the first plan on December 27, 2026. This document describes 
 ## What was decided with the owner
 
 - One main Project coordinates, and each project has its own Claude Project. A project only has a repository if it needs one.
-- After a one-time setup, the owner only talks to the coordinator. Two actions are left elsewhere: "Approve" in GitHub for a sensitive change, and creating empty Projects for the reserve.
+- After a one-time setup, the owner only talks to the coordinator. One action is left elsewhere: creating empty Projects for the reserve.
 - The owner and the coordinator speak French. Everything else is in English.
 - The tool improves itself, including its way of improving: full audit and watch every week, ideas of the owner at any time. Nothing changes without their agreement.
 - It works with Pro, Max or Ultra, and starts again on its own when the quota comes back.
@@ -42,13 +42,19 @@ Without a repository, no technical lock stops an agent: these rules are instruct
 | Decision | Who |
 |---|---|
 | Outline of a project, start, pause, resume, closing | The owner, in the conversation |
-| Change of the tool: rules, checks, models, hosting, audit method | The owner, in the conversation, then "Approve" |
-| Sensitive code (sign-in, data, money, migrations, dependencies, rules of the agents, files shared by the acceptance tests) and release to production | The owner, with "Approve" in GitHub |
+| Change of the tool: rules, checks, models, hosting, audit method | The owner, in the conversation, then with a click or "Approve" in GitHub |
+| Sensitive code (sign-in, data, money, migrations, dependencies, rules of the agents, files shared by the acceptance tests) and release to production | The owner, with a click in the conversation or "Approve" in GitHub |
 | Deleting an online application or its data | The owner, with a label from their GitHub account |
 | Anything sent, published or paid for outside | The owner, in the conversation |
 | Everything else, staging included | The agents, under the rules of the gate |
 
-For code, "Approve" is the only agreement that counts: it comes from the owner's account, which the agents cannot imitate.
+For code, GitHub only counts an "Approve" from the owner's account. It comes from the owner, or from the workflow `approve`, which sends it after their click on a card.
+
+**What a click proves.** Only the main Project should start this workflow, but this is an instruction: all agents share one GitHub account, so GitHub cannot refuse the others. **A tricked agent could approve in the owner's place, this tool included, and nothing would stop it before the merge.** The owner chose this on December 29, 2026: no page, no GitHub, and no 24-hour delay, because clicks are for extreme subjects only. What is left:
+- a click approves one exact commit, and the checks and rules stay the same. A commit that the owner refused in GitHub cannot be approved by a click;
+- its token is weaker than the one of the factory, and only `main` can use it;
+- GitHub writes to the owner without going through an agent. The email often comes after the merge: it helps to undo, not to prevent;
+- at most 10 clicks in 24 hours. The run, the notice and the review in the pull request keep the record. Agents can delete the run, not the two others.
 
 ## From a request to production
 
@@ -77,7 +83,7 @@ Example with a bug that reached production: the bug is fixed in the project, the
 A change of the tool follows a path: study with a predicted effect and a second agent that tries to prove it wrong, agreement of the owner, trial on a single project, review on a planned date. If the effect is there, it extends to every project. Otherwise it is undone.
 
 A loop that changes itself can learn to give itself good marks instead of making progress. Three locks prevent it:
-- **The agreement of the owner is required.** No agent can change the tool, or the way it improves, without their "Approve".
+- **The agreement of the owner is required.** No agent can change the tool, or the way it improves, without their approval. A false click could: see "What a click proves".
 - **A change never touches what measures it.** Changing a measure is a separate proposal.
 - **Some of the reference cases stay hidden from the agents.** They only see the total score, so they cannot adapt to them.
 
@@ -104,6 +110,7 @@ These locks can change too, but only if the owner asks for it.
 - **Same family of models.** Claude reviews Claude, with the same blind spots. Hence the priority given to automatic checks.
 - **Separation of the projects.** It covers memory and instructions, not rights: all agents share the same GitHub account and the same cloud environment. No production secret is stored there.
 - **Factory token.** The most sensitive secret, because it creates and sets up repositories. Only the workflows of `main` can use it.
+- **Approval token.** Sends the approval of the owner after a click, in every repository. It can approve, refuse and edit pull requests, and read code and issues. It cannot push, change a rule or read a secret. Kept in the same environment as the factory token.
 - **Cloudflare token.** The same one deploys every project, and opens all the applications and databases of the account. It stays out of reach of the code of the projects, but not of whoever controls the deployment job, `cf` or its dependencies. Only separate Cloudflare accounts would limit that.
 - **Recent features.** Projects are in beta and scheduled tasks in preview. Their behavior can change: the watch keeps an eye on them.
 

@@ -1,0 +1,48 @@
+name: approve
+
+# The owner clicked on a card of the main Project to approve one exact commit. An agent starts this for them.
+# GitHub cannot tell which agent did: only the instructions keep it to the main Project.
+# The name of the run is the record of the click.
+run-name: ${{ inputs.repository }}#${{ inputs.pr }} ${{ inputs.commit }} ${{ inputs.card }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      repository:
+        description: Repository, as owner/name
+        required: true
+      pr:
+        description: Number of the pull request
+        required: true
+      commit:
+        description: The full commit that the card showed
+        required: true
+      card:
+        description: Id of the card that the owner clicked (cmsg_…)
+        required: true
+
+permissions:
+  actions: read
+  contents: read
+  issues: write
+
+jobs:
+  click:
+    # Never a second attempt: it would not count in the daily maximum.
+    if: >-
+      github.ref == 'refs/heads/main' && github.run_attempt == 1
+      && (github.actor == github.repository_owner || github.actor == vars.AGENTS_ACCOUNT)
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    environment:
+      name: factory
+      deployment: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: node approval/run.mjs
+        env:
+          CLICK: ${{ inputs.repository }}#${{ inputs.pr }} ${{ inputs.commit }} ${{ inputs.card }}
+          GITHUB_TOKEN: ${{ github.token }}
+          APPROVAL_TOKEN: ${{ secrets.APPROVAL_TOKEN }}

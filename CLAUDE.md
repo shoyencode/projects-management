@@ -8,6 +8,7 @@ The tool that runs all the projects of the owner: instructions of the Claude Pro
 - `factory/`: creates the repository of a project and applies its state. Started by a label on an issue (`.github/workflows/factory.yml`).
 - `template/`: the first files of every new repository. The words between double braces are filled in by `factory/template.mjs`.
 - `gate/`: the merge gate, in three steps. `prepare.mjs`: fixed rules. Then the job "verify" of `project-gate.yml` runs the conditions of the project (`conditions.json`), without any secret. `decide.mjs`: review by Claude (`reviewer.md`), then the merge with the key of the gate, the only one that can change `main`.
+- `approval/`: sends the approval that the owner gave with a click in the chat, for one exact commit (`.github/workflows/approve.yml`).
 - `hosting/`: one file per host, with the same operations. The job that builds a project has no secret, and the one with the secrets runs nothing of the project. `cloudflare-build.mjs` lists what a build may ask for. `package.json` fixes the version of `cf`, installed by the deployment only.
 - `.github/workflows/project-*.yml`: checks shared by the repositories of all projects.
 - `watch/collect.mjs`: collects the sources, without AI. The result is published in the branch `data`, file `watch/latest.md`.
@@ -25,7 +26,7 @@ The tool that runs all the projects of the owner: instructions of the Claude Pro
 ## Rules
 
 - Everything is in English: code, comments, file names, branches, commit messages (`type(scope): summary`), pull requests, issues, labels, documents. The only exception is what the owner and the main coordinator say to each other, in French.
-- One pull request = one subject, under 400 lines. Every change waits for the owner's approval in GitHub.
+- One pull request = one subject, under 400 lines. Every change waits for the owner's approval: a click in the main Project, or "Approve" in GitHub. Never start `approve.yml`: only the main Project does, after that click.
 - Turn auto-merge on (squash) for a pull request that you open here, right after opening it and before asking for the approval. This is the only step towards a merge that you may take: never approve, never merge, never push to `main`. First read `rules/branches/main` with `gh api`: without a required approval of the code owner, a new one after a push, and the check `ci`, leave auto-merge off and report it.
 - If GitHub refuses to turn auto-merge on, leave the merge to the owner and say so.
 - If the owner asks for changes, or if you push after their approval, nothing merges until they approve the last commit. Never dismiss their review. Auto-merge can stay on.
