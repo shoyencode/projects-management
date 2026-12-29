@@ -1,14 +1,23 @@
 import assert from 'node:assert/strict';
+import { rename, rm, symlink, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import { fakeGitHub } from '../testing/fake-github.mjs';
+import { createRepository } from '../testing/pending-repository.mjs';
 import { prepare } from './prepare.mjs';
+import { readAfterMerge } from './preview.mjs';
 
 const HERE = 'repos/owner/app';
 const DESCRIPTION = 'Closes #4\n\n## Verified\nEverything.\n\n## Not verified\nNothing.\n';
 const CONDITIONS = { commands: ['npm run check'], maxLines: 400, maxReviews: 3, autoMerge: true };
 const encode = (value) => ({ content: Buffer.from(typeof value === 'string' ? value : JSON.stringify(value)).toString('base64') });
 
-async function run({ pr = {}, files = ['src/App.tsx'], state = 'active', conditions = CONDITIONS, reviews = [], routes = {}, merged = null } = {}) {
+async function replace(path, target) {
+  await rm(path);
+  await symlink(target, path);
+}
+
+async function run({ pr = {}, files = ['src/App.tsx'], state = 'active', conditions = CONDITIONS, reviews = [], routes = {}, merged = { normal: true, content: '[]' }, readAfterMerge = async () => merged } = {}) {
   const github = fakeGitHub({
     ...routes,
     [`GET ${HERE}/pulls/7`]: { state: 'open', draft: false, mergeable: true, body: DESCRIPTION, user: { login: 'agents' }, head: { sha: 'abc' }, base: { ref: 'main' }, ...pr },
@@ -18,7 +27,7 @@ async function run({ pr = {}, files = ['src/App.tsx'], state = 'active', conditi
     [`GET ${HERE}/pulls/7/files.*`]: files.map((file) => ({ changes: 5, ...(typeof file === 'string' ? { filename: file } : file) })),
     [`GET ${HERE}/pulls/7/reviews.*`]: reviews,
   });
-  const { result, brief } = await prepare(7, { github, repository: 'owner/app', state, url: 'https://example.com', readAfterMerge: async () => merged });
+  const { result, brief } = await prepare(7, { github, repository: 'owner/app', state, url: 'https://example.com', readAfterMerge });
   const sent = (path) => github.calls.filter((call) => call.method === 'POST' && call.path === `${HERE}/${path}`).map(({ body }) => body);
   return { result, brief, statuses: sent('statuses/abc').map((status) => status.state), reviews: sent('pulls/7/reviews').map(({ body }) => body) };
 }
@@ -64,21 +73,47 @@ test('sees a test that was moved away', async () => {
 });
 
 test('only counts the pending titles that the merge would add', async () => {
-  const lists = (main, branch) => ({
-    [`GET ${HERE}/contents/specs/pending.json\\?ref=base`]: encode(main),
-    [`GET ${HERE}/contents/specs/pending.json\\?ref=abc`]: encode(branch),
-  });
+  const routes = { [`GET ${HERE}/contents/specs/pending.json\\?ref=base`]: encode(['A']) };
+  const list = (titles) => ({ normal: true, content: JSON.stringify(titles) });
   // main removed B after the branch was created, as in Cinedex 18: the merge does not bring it back.
-  assert.ok((await run({ routes: lists(['A'], ['A', 'B']), merged: '["A"]' })).brief);
-  // The branch adds C, whatever main did meanwhile.
-  const added = await run({ routes: lists(['A'], ['A', 'B', 'C']), merged: '["A", "C"]' });
+  assert.ok((await run({ routes, merged: list(['A']) })).brief);
+  const added = await run({ routes, merged: list(['A', 'C']) });
   assert.equal(added.brief, undefined);
   assert.match(added.reviews[0], /Added: C\./);
-  // Without an answer from the merge, the list of the branch counts.
-  assert.equal((await run({ routes: lists(['A'], ['A', 'B']) })).brief, undefined);
   // Touching a test along with the code stays refused, even when main moved on.
   const files = ['src/App.tsx', 'specs/home.spec.ts'];
-  assert.match((await run({ files, routes: lists(['A'], ['A', 'B']), merged: '["A"]' })).reviews[0], /changes acceptance tests along with the code/);
+  assert.match((await run({ files, routes, merged: list(['A']) })).reviews[0], /changes acceptance tests along with the code/);
+  const conflict = await run({ routes, merged: { conflict: true } });
+  assert.deepEqual([conflict.brief, conflict.statuses], [undefined, ['failure']]);
+});
+
+test('refuses a list of pending tests that is a link, or in a linked folder', async (t) => {
+  const pending = join('specs', 'pending.json');
+  for (const [name, change] of Object.entries({
+    // Git reads the link as an empty list, a program reads the title behind it.
+    'link named like an empty list': async (at) => {
+      await writeFile(at('specs', '[]'), '["new"]');
+      await replace(at(pending), '[]');
+    },
+    'two links in a row': async (at) => {
+      await writeFile(at('specs', 'real.json'), '["new"]');
+      await symlink('real.json', at('specs', '[]'));
+      await replace(at(pending), '[]');
+    },
+    'linked folder': async (at) => {
+      await rename(at('specs'), at('other'));
+      await symlink('other', at('specs'));
+    },
+  })) {
+    const { address, base, sha } = await createRepository(t, change);
+    const routes = {
+      [`GET ${HERE}/contents/specs/pending.json\\?ref=base`]: encode([]),
+      [`GET ${HERE}/contents/specs/pending.json\\?ref=abc`]: encode(['new']), // What GitHub says when it follows the links.
+    };
+    const refused = await run({ routes, readAfterMerge: ({ path }) => readAfterMerge({ address, base, sha, path }) });
+    assert.deepEqual([refused.brief, refused.statuses], [undefined, ['failure']], name);
+    assert.match(refused.reviews[0], /must be a normal file/, name);
+  }
 });
 
 test('asks for the owner until automatic merges are on', async () => {
