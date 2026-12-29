@@ -10,6 +10,8 @@ export default defineConfig(({ mode }) => {
       name,
       entrypoint,
       compatibilityDate: '2026-12-17',
+      // No file can fetch the secrets by itself any more. The deployment adds it anyway: here, the tests see it too.
+      compatibilityFlags: ['disallow_importable_env'],
       assets: { notFoundHandling: 'single-page-application' },
       observability: { enabled: true },
       // To add a database, import { bindings } from 'cf/config' and declare it here. The first deployment creates it,
