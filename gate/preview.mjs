@@ -3,18 +3,37 @@
 // can change while GitHub answers, then change back.
 
 import { execFileSync } from 'node:child_process';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { readFileSync } from 'node:fs';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { dirname } from 'node:path/posix';
 
-/** Without the .gitattributes of the project, which can hide the content of a file and its number of lines. */
-const COMPARE = ['--attr-source=4b825dc642cb6eb9a060e54bf8d69288fbee4904', 'diff-tree', '-r', '--find-renames'];
+// Git takes any file that holds a null character for an image: no lines, no content. Only these names may be treated so.
+const MEDIA = [
+  'png', 'jpg', 'jpeg', 'gif', 'webp', 'avif', 'heic', 'ico', 'icns', 'bmp', 'tif', 'tiff', 'woff', 'woff2', 'ttf', 'otf', 'eot',
+  'mp3', 'm4a', 'aac', 'flac', 'ogg', 'opus', 'wav', 'mp4', 'm4v', 'mov', 'webm', 'pdf',
+];
+const isMedia = (path) => new RegExp(`\\.(${MEDIA.join('|')})$`, 'i').test(path);
 
-/** A renamed file counts at both places: moving a test away changes it too. Git gives "-" lines for what is not text. */
+/** Wins over every .gitattributes of the project, which can hide a file, its number of lines, or change its copy. */
+const ATTRIBUTES = [
+  '* diff -text -eol -ident -filter -working-tree-encoding -export-ignore -export-subst',
+  ...MEDIA.map((name) => `*.${name} !diff`),
+].join('\n');
+
+function compare(git, format, base, tree) {
+  const run = (...options) => git('-c', 'core.ignoreCase=true', 'diff-tree', '-r', ...options, base, tree);
+  // An "image" renamed into a program: nobody has read it yet, so it counts as a new file.
+  const renames = run('-z', '--find-renames', '--diff-filter=R', '--name-status').split('\0');
+  const disguised = renames.some((old, index) => index % 3 === 1 && isMedia(old) && !isMedia(renames[index + 1]));
+  return run(disguised ? '--no-renames' : '--find-renames', ...format);
+}
+
+/** A renamed file counts at both places: moving a test away changes it too. Git gives "-" lines for an image. */
 function readFiles(git, base, tree) {
   const removed = new Set(git('diff-tree', '-r', '-z', '--no-renames', '--diff-filter=D', '--name-only', base, tree).split('\0'));
-  const parts = git(...COMPARE, '-z', '--numstat', base, tree).split('\0');
+  const parts = compare(git, ['-z', '--numstat'], base, tree).split('\0');
   const files = [];
   while (parts.length > 1) {
     const [, added, deleted, path] = parts.shift().match(/^(\d+|-)\t(\d+|-)\t(.*)$/s);
@@ -36,16 +55,18 @@ async function withMerge({ address, token, base, sha }, read) {
     GIT_CONFIG_KEY_0: 'http.https://github.com/.extraheader',
     GIT_CONFIG_VALUE_0: `authorization: basic ${Buffer.from(`x-access-token:${token}`).toString('base64')}`,
   };
-  const git = (...args) => execFileSync('git', args, { cwd: folder, env: { ...process.env, ...access }, encoding: 'utf8', maxBuffer: 2 ** 26, stdio: ['ignore', 'pipe', 'pipe'] });
+  const git = (...args) => execFileSync('git', args, { cwd: folder, env: { ...process.env, ...access }, encoding: 'utf8', maxBuffer: 2 ** 28, stdio: ['ignore', 'pipe', 'pipe'] });
   try {
     git('clone', '--quiet', '--bare', address, '.');
+    await mkdir(join(folder, 'info'), { recursive: true });
+    await writeFile(join(folder, 'info', 'attributes'), ATTRIBUTES);
     let tree;
     try {
       [tree] = git('merge-tree', '--write-tree', base, sha).split('\n');
     } catch (error) {
       if (error.status !== 1) throw error;
     }
-    return read(git, tree);
+    return read(git, tree, folder);
   } finally {
     await rm(folder, { recursive: true, force: true });
   }
@@ -76,10 +97,17 @@ export function readAfterMerge({ path, ...commits }) {
   });
 }
 
-/** What the merge changes, as text for the reviewer. */
-export function readDiff(commits) {
-  return withMerge(commits, (git, tree) => {
-    if (!tree) throw new Error('No difference to review: conflict with main.');
-    return git(...COMPARE, '--patch', commits.base, tree);
+/**
+ * What the reviewer reads: the difference, and a copy of all the files once merged. Not GitHub's archive, which leaves
+ * out what a .gitattributes of the project says.
+ */
+export function readForReview(commits) {
+  return withMerge(commits, (git, tree, folder) => {
+    if (!tree) throw new Error('Nothing to review: conflict with main.');
+    // A null character would make the whole difference look like an image to the tools of the reviewer.
+    const diff = compare(git, ['--patch'], commits.base, tree).replaceAll('\0', '\u2400');
+    const file = join(folder, 'code.tar.gz');
+    git('archive', '--format=tar.gz', '--prefix=code/', `--output=${file}`, tree);
+    return { diff, archive: readFileSync(file) };
   });
 }
