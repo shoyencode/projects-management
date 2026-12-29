@@ -10,6 +10,7 @@ import { decide } from './decide.mjs';
 import { merge } from './merge.mjs';
 import { pullRequest } from './pr.mjs';
 import { prepare } from './prepare.mjs';
+import { readAfterMerge } from './preview.mjs';
 import { review } from './review.mjs';
 
 const { env } = process;
@@ -31,7 +32,11 @@ async function download(number, sha) {
 }
 
 async function first(number) {
-  const { result, brief } = await prepare(number, { ...shared, state: env.STATE });
+  const { result, brief } = await prepare(number, {
+    ...shared,
+    state: env.STATE,
+    readAfterMerge: (request) => readAfterMerge({ ...request, address: `${env.GITHUB_SERVER_URL}/${repository}.git`, token: env.GITHUB_TOKEN }),
+  });
   if (brief) await appendFile(env.GITHUB_OUTPUT, `brief=${JSON.stringify(brief)}\n`);
   return result;
 }
