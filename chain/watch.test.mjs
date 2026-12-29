@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
-import { changeRepository } from '../testing/change-repository.mjs';
+import { changeRepository } from './testing.mjs';
 import { fakeGitHub } from '../testing/fake-github.mjs';
 import { SUBJECTS, conclude } from './judge.mjs';
 import { openGit } from './rules.mjs';

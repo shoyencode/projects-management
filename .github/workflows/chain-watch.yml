@@ -40,6 +40,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions: { contents: read }
+    cache-mode: none
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -49,7 +50,8 @@ jobs:
       - run: git -c user.name=chain -c user.email=chain@users.noreply.github.com merge --no-ff -m trial "$SHA"
         env:
           SHA: ${{ needs.prepare.outputs.sha }}
-      - name: Each test file in its own copy, so that none can switch off another
+      # A copy for each file stops an accident, not an attack: a test can still write in the shared folder.
+      - name: Each test file in its own copy
         run: |
           failed=0
           mapfile -d '' tests < <(git ls-files -z '*.test.mjs')
