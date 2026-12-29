@@ -1,0 +1,46 @@
+name: chain-measure
+
+# Started by hand: measures the chain that only watches on past changes of this repository (improvement/chain-measure).
+# A run does what the earlier ones left, until the end, a failure or the quota. To delete once the chain has been decided on.
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: chain-measure
+
+jobs:
+  measure:
+    # Never a second attempt: it would hide the answers of the first. Start a new run instead.
+    if: >-
+      github.ref == 'refs/heads/main' && github.run_attempt == 1
+      && (github.actor == github.repository_owner || github.actor == vars.AGENTS_ACCOUNT)
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    permissions: { actions: read, contents: read }
+    environment:
+      name: factory
+      deployment: false
+    steps:
+      - run: touch "$RUNNER_TEMP/answers.jsonl" # First: a run that fails before any review has no answer to lose.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { fetch-depth: 0, persist-credentials: false }
+      - run: node improvement/chain-measure/measure.mjs
+        env:
+          STEP: plan
+          EARLIER: ${{ runner.temp }}/earlier.json
+          GH_TOKEN: ${{ github.token }}
+      - run: node improvement/chain-measure/measure.mjs # The only step with a secret. The changes are read, never started.
+        env:
+          STEP: measure
+          EARLIER: ${{ runner.temp }}/earlier.json
+          ANSWERS: ${{ runner.temp }}/answers.jsonl
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: answers
+          path: ${{ runner.temp }}/answers.jsonl
+          if-no-files-found: error
+          retention-days: 90
