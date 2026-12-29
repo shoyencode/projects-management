@@ -10,7 +10,7 @@ export default defineConfig(({ mode }) => {
       name,
       entrypoint,
       compatibilityDate: '2026-12-17',
-      // Secrets only reach the code through worker/index.ts. The deployment adds it anyway: here, the tests see it too.
+      // No file can fetch the secrets by itself any more. The deployment adds it anyway: here, the tests see it too.
       compatibilityFlags: ['disallow_importable_env'],
       assets: { notFoundHandling: 'single-page-application' },
       observability: { enabled: true },
