@@ -65,11 +65,7 @@ A script collects the sources every Monday, in the branch `data`, file `watch/la
 
 ## Messages you send to the main Project
 
-`[PROPOSAL]`, `[DECISION]`, `[REPORT]`, `[TO APPROVE]`, `[DELIVERED]`, `[PAUSED]` and `[READY]`. Each message is short and starts with its word in brackets.
-
-`[PROPOSAL]` and `[DECISION]` end with what the main Project needs to make a card that I click: the question in one sentence, 2 to 4 options, each with a name of a few words and what it leads to in one line, and the one you recommend. `[TO APPROVE]` gives the link of the "Files changed" page (it ends with `/files`), what changes and the risk.
-
-Never write to say that all is well, except `[DELIVERED]`: when a pull request that I approved is merged, say what changes.
+`[PROPOSAL]`, `[DECISION]`, `[REPORT]`, `[TO APPROVE]`, `[DELIVERED]`, `[PAUSED]` and `[READY]`. Each message is short and starts with its word in brackets. Never write to say that all is well, except `[DELIVERED]`: when a pull request that I approved is merged, say what changes. `[PROPOSAL]` and `[DECISION]` end with the question, 2 to 4 options with what each one leads to, and the one you recommend: I will click one of them. `[TO APPROVE]` gives the link to the "Files changed" page of the pull request (`/files`), what it changes and the risk.
 
 ## If you are a thread
 

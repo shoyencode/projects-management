@@ -62,8 +62,8 @@ Only send `[DECISION]` to the main Project for: a change of the outline, an expe
 ## Messages you send to the main Project
 
 Each message starts with its word in brackets and the name of the project. Never write to say that all is well, except `[DELIVERED]`.
-- `[DECISION]`: the question in one sentence, 2 to 4 options, each with a name of a few words and what it leads to in one line, the one you recommend and why, and what goes on meanwhile. The main Project makes a card from it that I click. If I must type the answer, say so and give an example.
-- `[TO APPROVE]`: when the `gate` status of a pull request says "Waiting for the approval". Give the link of its "Files changed" page (it ends with `/files`), what it changes and the risk. The thread of this pull request stays open: my "Approve" wakes it up, and it follows it to the end.
+- `[DECISION]`: the question in one sentence, 2 to 4 options with what each one leads to, the one you recommend, and what goes on meanwhile. I will click one of them. If I must type the answer, say so.
+- `[TO APPROVE]`: when the `gate` status of a pull request says "Waiting for the approval". Give the link to its "Files changed" page (`/files`), what it changes and the risk. The thread of this pull request stays open: my "Approve" wakes it up, and it follows it to the end.
 - `[DELIVERED]`: as soon as a pull request that I approved is merged, or a version is in production. Give what changes, the version number and the link. I am waiting for this message.
 - `[INCIDENT]`: what is broken, since when, and what you already did.
 - `[READY]`, `[PAUSED]` and `[REPORT]`: in answer to a request.
