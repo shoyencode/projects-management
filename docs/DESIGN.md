@@ -66,6 +66,8 @@ For code, GitHub only counts an "Approve" from the owner's account. It comes fro
 
 In step 5, the deployment also closes the ways for any file of the server to read the secrets by itself (`disallow_importable_env`). This is not a wall: the code that receives `env`, or that replaces a function used on a secret, still reads it. Only a second application that alone holds the secret would stop that. To study before the first secret with high stakes, such as payments.
 
+Step 5 also turns off the address that Cloudflare gives to each version (`previewUrls: false`). Otherwise an earlier version stays online on the current data, with the flaws fixed since. The deployment reads the setting back. It fails if Cloudflare says that it is still on, and only warns if Cloudflare does not answer.
+
 In step 3, the acceptance tests run before the unit tests, whose code can change any file on that machine. They only use packages, `app.json` and files of `specs/`: the gate refuses the others by name, but it only sees a relative path written out in full.
 
 A release to production does not copy the database, because the releases of a public repository can be downloaded by anyone. Going back relies on [Time Travel](https://developers.cloudflare.com/d1/reference/time-travel/) of Cloudflare D1: any minute of the last 7 days on the free plan, 30 days on the paid one. For the same reason, closing a project or deleting an application makes no copy either.

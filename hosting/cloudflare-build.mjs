@@ -39,6 +39,7 @@ const worker = (id) => ({
     }
     return true;
   },
+  previewUrls: (value) => value === false, // The opposite of what the deployment sets.
   limits: { cpuMs: number, subrequests: number },
   observability: { enabled: flag, headSamplingRate: number, redactQueryString: flag, issues: { enabled: flag }, logs: { ...samples, invocationLogs: flag }, traces: samples },
   env: (value, path) => {

@@ -15,7 +15,7 @@ const ENV = { CLOUDFLARE_API_TOKEN: 'token', CLOUDFLARE_ACCOUNT_ID: 'account' };
 const PREFIX = 'https://api.cloudflare.com/client/v4/accounts/account';
 
 /** A fake Cloudflare account. */
-function fakeAccount({ scripts = [], secrets = [], databases = {}, health = [200] } = {}) {
+function fakeAccount({ scripts = [], secrets = [], databases = {}, health = [200], previews = [false] } = {}) {
   const calls = [];
   const commands = [];
   const shipped = [];
@@ -25,6 +25,11 @@ function fakeAccount({ scripts = [], secrets = [], databases = {}, health = [200
     calls.push(`${method} ${path}`);
     const answer = (result) => ({ json: async () => ({ success: true, result }) });
     if (path === '/workers/subdomain') return answer({ subdomain: 'me' });
+    if (path.endsWith('/subdomain')) {
+      const state = previews.length > 1 ? previews.shift() : previews[0];
+      if (state instanceof Error) throw state;
+      return answer({ enabled: true, previews_enabled: state });
+    }
     if (path === '/workers/scripts') return answer(scripts.map((id) => ({ id })));
     if (path.endsWith('/secrets')) return answer(secrets.map((name) => ({ name, type: 'secret_text' })));
     if (path.startsWith('/d1/database?name=')) {
@@ -75,6 +80,35 @@ test('no file of the server can read the secrets by itself, whatever the project
   const { host, commands } = fakeAccount({});
   await assert.rejects(deploy(host, { name: 'app', compatibilityFlags: ['allow_importable_env'] }, 'app', 'production'), /worker\.compatibilityFlags/);
   assert.equal(commands.length, 0);
+});
+
+test('no earlier version stays reachable, whatever the project asks', async () => {
+  for (const asked of [undefined, false]) {
+    const { host, shipped, calls } = fakeAccount({});
+    await deploy(host, { name: 'app-staging', previewUrls: asked }, 'app', 'staging');
+    assert.equal(shipped[0].previewUrls, false);
+    assert.equal(calls.at(-1), 'GET /workers/scripts/app-staging/subdomain', 'and the setting is read back');
+  }
+  for (const asked of [true, null, 'false']) {
+    const { host, commands } = fakeAccount({});
+    await assert.rejects(deploy(host, { name: 'app', previewUrls: asked }, 'app', 'production'), /worker\.previewUrls/);
+    assert.equal(commands.length, 0);
+  }
+});
+
+test('fails when Cloudflare says that earlier versions are still reachable, and only then', async (t) => {
+  const down = new Error('down');
+  const log = t.mock.method(console, 'log', () => {});
+  const run = (previews) => deploy(fakeAccount({ previews }).host, { name: 'app' }, 'app', 'production');
+  for (const previews of [[true], [true, down]]) await assert.rejects(run(previews), /Deployed, but the earlier versions of "app" are still reachable/);
+  // Late, or once in trouble: the next answer counts.
+  for (const previews of [[true, true, false], [down, false]]) assert.equal(await run(previews), 'https://app.me.workers.dev');
+  assert.equal(log.mock.callCount(), 0);
+  // No clear answer: the deployment passes, with a warning.
+  for (const [previews, reason] of [[[down], /::warning::.*\(down\)/], [[undefined], /::warning::.*\(no clear answer\)/]]) {
+    assert.equal(await run(previews), 'https://app.me.workers.dev');
+    assert.match(log.mock.calls.at(-1).arguments[0], reason);
+  }
 });
 
 test('reuses the database that already exists', async () => {

@@ -56,7 +56,7 @@ globalThis.fetch = async (url, { method = 'GET' } = {}) => {
   if (method !== 'GET') appendFileSync(process.env.LOG, JSON.stringify({ changed: method + ' ' + url }) + '\\n');
   const known = { 'app-staging-db': 'staging-id', 'app-db': 'production-id', 'shop-db': 'shop-id' };
   const name = url.split('?name=')[1];
-  const result = url.endsWith('/subdomain') ? { subdomain: 'me' } : name ? Object.entries(known).filter(([id]) => id.includes(name)).map(([id, uuid]) => ({ name: id, uuid })) : [];
+  const result = url.endsWith('/subdomain') ? { subdomain: 'me', previews_enabled: false } : name ? Object.entries(known).filter(([id]) => id.includes(name)).map(([id, uuid]) => ({ name: id, uuid })) : [];
   return { ok: true, status: 200, json: async () => ({ success: true, result }) };
 };`;
 

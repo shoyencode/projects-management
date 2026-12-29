@@ -54,6 +54,26 @@ export function create(env, { fetch = globalThis.fetch, execute = run, wait = pa
     return `https://${application(name, target)}.${subdomain}.workers.dev`;
   }
 
+  /**
+   * Fails only when Cloudflare says that the earlier versions are still reachable. Without a clear answer, it only warns:
+   * the application is online, and a passing trouble at Cloudflare must not make a deployment fail.
+   */
+  async function checkEarlierVersions(id) {
+    let reachable;
+    let trouble = 'no clear answer';
+    for (let attempt = 1; attempt <= 3; attempt += 1) {
+      if (attempt > 1) await wait(5);
+      try {
+        reachable = (await api('GET', `/workers/scripts/${id}/subdomain`))?.previews_enabled ?? reachable;
+      } catch (error) {
+        trouble = error.message;
+      }
+      if (reachable === false) return;
+    }
+    if (reachable) throw new Error(`Deployed, but the earlier versions of "${id}" are still reachable: Cloudflare kept its preview addresses on.`);
+    console.log(`::warning::Deployed, but nothing confirms that the earlier versions of "${id}" are out of reach (${trouble}).`);
+  }
+
   return {
     secrets: { CLOUDFLARE_API_TOKEN: env.CLOUDFLARE_API_TOKEN },
     variables: { CLOUDFLARE_ACCOUNT_ID: env.CLOUDFLARE_ACCOUNT_ID },
@@ -75,6 +95,8 @@ export function create(env, { fetch = globalThis.fetch, execute = run, wait = pa
       const config = await readBuild(build, application(name, target), target);
       // Without it, any file of the server can fetch every secret by itself. docs/DESIGN.md says what it does not stop.
       config.compatibilityFlags = [...new Set([...(config.compatibilityFlags ?? []), 'disallow_importable_env'])];
+      // Otherwise Cloudflare gives every version a public address, where a flaw fixed since still works on the current data.
+      config.previewUrls = false;
       // `cf` runs the cloudflare.config.ts of the current folder, with the token: work in a folder that only holds the build.
       const folder = await mkdtemp(join(tmpdir(), 'deploy-'));
       const output = join(folder, OUTPUT);
@@ -98,11 +120,13 @@ export function create(env, { fetch = globalThis.fetch, execute = run, wait = pa
       const url = await address(name, target);
       for (let attempt = 1; ; attempt += 1) {
         const response = await fetch(`${url}/api/health`, { headers: { 'user-agent': 'agent-team' } }).catch(() => null);
-        if (response?.ok) return url;
+        if (response?.ok) break;
         // A brand new address takes a moment to exist.
         if (attempt === 18) throw new Error(`Deployed, but ${url}/api/health does not answer (${response?.status ?? 'no response'}).`);
         await wait(5);
       }
+      await checkEarlierVersions(config.name);
+      return url;
     },
 
     async remove(name) {
