@@ -1,5 +1,6 @@
 // First step of the gate: the fixed rules, without running anything from the pull request.
 
+import { createHash } from 'node:crypto';
 import { readConditions } from './conditions.mjs';
 import { pullRequest } from './pr.mjs';
 import { examine } from './rules.mjs';
@@ -18,9 +19,21 @@ export async function prepare(number, { github, repository, state, url, readAfte
   if (pr.mergeable === false) return { result: setStatus('failure', CONFLICT) };
 
   const base = github.api('GET', `${here}/git/ref/heads/main`).object.sha;
+  // From the objects of Git: GitHub's "contents" follows links, gives nothing from 1 MiB on, and converts what is not UTF-8.
   const content = (path, ref) => {
-    const file = github.find(`${here}/contents/${path}?ref=${ref}`);
-    return file ? Buffer.from(file.content, 'base64').toString() : '';
+    const stop = () => { throw new Error(`${path} ${ref === base ? 'on main' : 'in this branch'} cannot be read whole, or is a link.`); };
+    let file = { mode: '040000', sha: ref };
+    for (const name of path.split('/')) {
+      if (file.mode !== '040000') stop();
+      const { tree, truncated } = github.api('GET', `${here}/git/trees/${file.sha}`);
+      file = tree.find((entry) => entry.path === name);
+      if (!file && !truncated) return '';
+      if (!file) stop();
+    }
+    if (!file.mode.startsWith('100')) stop();
+    const bytes = Buffer.from(github.api('GET', `${here}/git/blobs/${file.sha}`).content, 'base64');
+    if (createHash('sha1').update(`blob ${bytes.length}\0`).update(bytes).digest('hex') !== file.sha) stop();
+    return bytes.toString();
   };
   const conditions = readConditions(content('conditions.json', base));
   // Neither the list of the branch, which may be older than main, nor GitHub's reading of it, which follows links:
@@ -28,6 +41,8 @@ export async function prepare(number, { github, repository, state, url, readAfte
   const pending = await readAfterMerge({ base, sha, path: PENDING });
   if (pending.conflict) return { result: setStatus('failure', CONFLICT) };
   const { files } = pending;
+  // Once on main, a link here would stop every pull request, its own correction included.
+  for (const path of ['conditions.json', '.github/CODEOWNERS']) if (files.some((file) => file.path === path)) content(path, sha);
   const { refusals, sensitive } = examine({
     files,
     description: pr.body ?? '',
