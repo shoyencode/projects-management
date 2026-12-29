@@ -65,11 +65,11 @@ export async function handle(event, tools, context) {
   const repo = readRepo(local.api('GET', `${here}/issues/${issue.number}/comments?per_page=100`));
   if (!repo) return; // A project without a repository: nothing to do here.
   if (STATES.includes(label.name)) {
-    comment(issue.number, await changeState(tools, { repo, state: label.name, date: context.date }));
+    comment(issue.number, await changeState(tools, { repo, state: label.name }));
   }
   if (label.name === 'delete-app') {
     if (event.sender.login !== context.creation.owner) throw new Error('Only the owner can ask for this deletion.');
-    comment(issue.number, await deleteApp(tools, { repo, date: context.date }));
+    comment(issue.number, await deleteApp(tools, { repo }));
   }
 }
 
@@ -81,7 +81,6 @@ async function main() {
   const host = chooseHost(settings.host, env);
   const context = {
     repository: env.GITHUB_REPOSITORY,
-    date: new Date().toISOString().slice(0, 16).replace(/[T:]/g, '-'),
     creation: {
       owner: env.GITHUB_REPOSITORY_OWNER,
       agentsAccount: env.AGENTS_ACCOUNT,
