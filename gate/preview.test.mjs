@@ -1,15 +1,18 @@
 import assert from 'node:assert/strict';
-import { chmod, mkdir, rm, symlink, writeFile } from 'node:fs/promises';
+import { execFileSync } from 'node:child_process';
+import { chmod, mkdir, rename, rm, symlink, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import { createRepository, writeList } from '../testing/pending-repository.mjs';
-import { readAfterMerge } from './preview.mjs';
+import { readAfterMerge, readDiff } from './preview.mjs';
 
 const path = 'specs/pending.json';
 const TITLES = ['A', 'B', 'C', 'D', 'E', 'F'];
 
 async function preview(t, branch, main) {
   const { address, base, sha } = await createRepository(t, branch, main, TITLES);
-  return readAfterMerge({ address, base, sha, path });
+  const { files, ...rest } = await readAfterMerge({ address, base, sha, path });
+  return rest;
 }
 
 /** The list after main and the branch each rewrote it, from the same start. */
@@ -58,4 +61,42 @@ test('gives the programs and the links of specs/', async (t) => {
     await symlink('../docs/home.ts', at('specs', 'home.spec.ts'));
   });
   assert.deepEqual(tests, [{ path: 'specs/help.mjs', content: 'two' }, { path: 'specs/home.spec.ts' }, { path: 'specs/odd\t\n"name.spec.ts', content: 'four' }, { path: 'specs/pages/é.spec.ts', content: 'one' }]);
+});
+
+test('lists every file that the merge changes, and shows it whole to the reviewer', async (t) => {
+  const start = async (at) => {
+    await mkdir(at('src'));
+    await writeFile(at('src', '.gitattributes'), '* -diff\n');
+    for (const name of ['old', 'gone', 'shared']) await writeFile(at('src', name), `${name}\n`.repeat(20));
+  };
+  const { address, base: first } = await createRepository(t, () => {}, start);
+  const git = (...args) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', ...args], { cwd: address, encoding: 'utf8' }).trim();
+  const at = (...path) => join(address, ...path);
+  const commit = () => { git('add', '.'); git('commit', '--quiet', '-m', 'change'); return git('rev-parse', 'HEAD'); };
+  git('switch', '--quiet', '-c', 'change');
+  await rename(at('src', 'old'), at('src', 'new'));
+  await rm(at('src', 'gone'));
+  await writeFile(at('src', 'shared'), 'hidden\n'.repeat(3));
+  await writeFile(at('odd\t\n"name'), 'one\n');
+  await writeFile(at('.empty'), '');
+  await writeFile(at('picture'), Buffer.from([0, 1, 2]));
+  await symlink('src', at('link'));
+  git('init', '--quiet', at('module'));
+  git('-C', at('module'), 'commit', '--quiet', '--allow-empty', '-m', 'inside');
+  const sha = commit();
+  git('switch', '--quiet', '-f', 'main');
+  await rm(at('module'), { recursive: true }); // Git leaves it there.
+  await writeFile(at('later'), 'only main has it\n');
+  const base = commit();
+  assert.notEqual(base, first);
+
+  const { files } = await readAfterMerge({ address, base, sha, path });
+  const short = files.map((file) => `${file.path} ${file.lines}${file.removed ? ' removed' : ''}`).sort();
+  assert.deepEqual(short, ['.empty 0', 'link 1', 'module 1', 'odd\t\n"name 1', 'picture 0', 'src/gone 20 removed', 'src/new 0', 'src/old 0 removed', 'src/shared 23']);
+  const diff = await readDiff({ address, base, sha });
+  assert.match(diff, /\+hidden/); // Whatever .gitattributes says.
+  assert.match(diff, /rename from src\/old/);
+  assert.doesNotMatch(diff, /later/);
+  // A commit that GitHub no longer gives: nothing is read elsewhere.
+  await assert.rejects(readDiff({ address, base, sha: '1'.repeat(40) }));
 });

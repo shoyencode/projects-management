@@ -25,10 +25,10 @@ const paged = (list) => (path) => {
   return list.slice((page - 1) * 100, page * 100);
 };
 
-async function run({ brief = {}, verification = 'success', reviews = [], during = [], runs = [RUN], target = 'main', events = [], timeline = [], settings = { agentsAccount: 'agents' }, answer = ANSWER, merged = true, head = 'abc' } = {}) {
+async function run({ brief = {}, verification = 'success', reviews = [], during = [], runs = [RUN], target = 'main', events = [], timeline = [], settings = { agentsAccount: 'agents' }, answer = ANSWER, merged = true, head = 'abc', moved = {} } = {}) {
   let reviewed = 0;
   const github = fakeGitHub({
-    [`GET ${HERE}/pulls/7`]: { state: 'open', title: 'feat: button', body: 'Closes #4\n', head: { sha: head, ref: 'claude/button' }, base: { ref: target } },
+    [`GET ${HERE}/pulls/7`]: () => ({ state: 'open', title: 'feat: button', body: 'Closes #4\n', head: { sha: head, ref: 'claude/button' }, base: { ref: target }, ...(reviewed > 0 && moved) }),
     [`GET ${HERE}/pulls/7/reviews.*`]: (path) => {
       const page = Number(new URLSearchParams(path.split('?')[1]).get('page') ?? 1);
       return [...reviews, ...(reviewed > 0 ? during : [])].slice((page - 1) * 100, page * 100);
@@ -39,6 +39,7 @@ async function run({ brief = {}, verification = 'success', reviews = [], during 
     [`GET ${HERE}/issues/4`]: { title: 'Button', body: 'Criterion: a button.' },
   });
   const merges = [];
+  const downloads = [];
   const result = await decide(
     { number: 7, sha: 'abc', base: 'base', maxReviews: 3, sensitive: [], targets: ['staging'], ...brief },
     {
@@ -48,7 +49,10 @@ async function run({ brief = {}, verification = 'success', reviews = [], during 
         reviewed += 1;
         return answer;
       },
-      download: async () => ({}),
+      download: async (...commits) => {
+        downloads.push(commits);
+        return {};
+      },
       merge: async (request) => {
         merges.push(request);
         return merged;
@@ -65,6 +69,7 @@ async function run({ brief = {}, verification = 'success', reviews = [], during 
     result,
     reviewed,
     merges,
+    downloads,
     statuses: sent('statuses/abc').map(({ state }) => state),
     reviews: sent('pulls/7/reviews').map(({ body }) => body),
     labels: sent('issues/7/labels').flatMap(({ labels }) => labels),
@@ -90,6 +95,14 @@ test('never merges when the conditions failed, were skipped or cancelled', async
 test('leaves a pull request that changed meanwhile to its own check', async () => {
   const changed = await run({ head: 'new' });
   assert.deepEqual([changed.statuses, changed.reviewed, changed.merges], [[], 0, []]);
+});
+
+test('reviews the two commits, and merges nothing if the pull request changed during the review', async () => {
+  assert.deepEqual((await run()).downloads, [['base', 'abc']]);
+  for (const moved of [{ base: { ref: 'other' } }, { head: { sha: 'new' } }, { state: 'closed' }]) {
+    const left = await run({ moved });
+    assert.deepEqual([left.reviewed, left.statuses, left.merges, left.deployments], [1, ['pending'], [], []]);
+  }
 });
 
 test('checks again when main moved on, without a second review', async () => {

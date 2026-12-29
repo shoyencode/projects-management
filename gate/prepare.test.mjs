@@ -17,18 +17,19 @@ async function replace(path, target) {
   await symlink(target, path);
 }
 
-async function run({ pr = {}, files = ['src/App.tsx'], state = 'active', conditions = CONDITIONS, reviews = [], routes = {}, merged = { normal: true, content: '[]' }, readAfterMerge = async () => ({ tests: [], ...merged }) } = {}) {
+/** A change as the tests write it, in the form that Git's answer takes in preview.mjs. */
+const change = (file) => {
+  const { filename, previous_filename: previous, status, changes = 5 } = typeof file === 'string' ? { filename: file } : file;
+  return [...(previous ? [{ path: previous, lines: 0, removed: true }] : []), { path: filename, lines: changes, removed: status === 'removed' }];
+};
+
+async function run({ pr = {}, files = ['src/App.tsx'], state = 'active', conditions = CONDITIONS, reviews = [], routes = {}, merged = { normal: true, content: '[]' }, readAfterMerge = async () => ({ tests: [], files: files.flatMap(change), ...merged }) } = {}) {
   const github = fakeGitHub({
     ...routes,
-    [`GET ${HERE}/pulls/7`]: { state: 'open', draft: false, mergeable: true, body: DESCRIPTION, user: { login: 'agents' }, head: { sha: 'abc' }, base: { ref: 'main' }, changed_files: files.length, ...pr },
+    [`GET ${HERE}/pulls/7`]: { state: 'open', draft: false, mergeable: true, body: DESCRIPTION, user: { login: 'agents' }, head: { sha: 'abc' }, base: { ref: 'main' }, ...pr },
     [`GET ${HERE}/git/ref/heads/main`]: { object: { sha: 'base' } },
     [`GET ${HERE}/contents/conditions.json\\?ref=base`]: encode(conditions),
     [`GET ${HERE}/contents/.github/CODEOWNERS\\?ref=base`]: encode('/package.json @owner\n/conditions.json @owner\n'),
-    // Like GitHub: by pages, and never more than 3,000.
-    [`GET ${HERE}/pulls/7/files.*`]: (path) => {
-      const end = Number(path.match(/&page=(\d+)$/)[1]) * 100;
-      return files.slice(0, 3000).slice(end - 100, end).map((file) => ({ changes: 5, ...(typeof file === 'string' ? { filename: file } : file) }));
-    },
     [`GET ${HERE}/pulls/7/reviews.*`]: reviews,
   });
   const { result, brief } = await prepare(7, { github, repository: 'owner/app', state, url: 'https://example.com', readAfterMerge });
@@ -77,19 +78,14 @@ test('sees a test that was moved away', async () => {
   assert.match((await run({ files: [{ filename: 'docs/films.ts', previous_filename: 'specs/films.ts' }] })).brief.sensitive[0], /specs\/films\.ts/);
 });
 
-test('refuses a pull request whose list of files is not complete', async () => {
-  const empty = (count) => Array.from({ length: count }, (_, index) => ({ filename: `docs/${index}`, changes: 0 }));
-  for (const given of [
-    { files: [...empty(3000), 'package.json'] },
-    { files: [...empty(3000), 'package.json'], pr: { changed_files: 3000 } }, // If GitHub stops counting there too.
-    { files: empty(1), pr: { changed_files: 2 } },
-    { files: empty(1), pr: { changed_files: undefined } },
-  ]) {
-    const { brief, statuses, reviews } = await run(given);
-    assert.deepEqual([brief, statuses], [undefined, ['failure']]);
-    assert.match(reviews[0], /list of changed files is not complete.*Split/);
-  }
-  assert.deepEqual((await run({ files: empty(2999) })).brief.sensitive, []);
+test('takes the changed files from the commits, never from the number of the pull request', async (t) => {
+  const { address, base, sha } = await createRepository(t, (at) => writeFile(at('package.json'), '{}'));
+  // Another branch while the gate reads, then back: the list of GitHub looks harmless.
+  const routes = { [`GET ${HERE}/pulls/7/files.*`]: [{ filename: 'docs/notes.md', changes: 1 }], [`GET ${HERE}/contents/package.json\\?ref=.*`]: encode({}) };
+  const { brief } = await run({ routes, readAfterMerge: ({ path }) => readAfterMerge({ address, base, sha, path }) });
+  assert.match(brief.sensitive[0], /package\.json/);
+  // No list, no merge.
+  await assert.rejects(run({ routes, merged: { normal: true, content: '[]', files: undefined } }));
 });
 
 test('only counts the pending titles that the merge would add', async () => {
