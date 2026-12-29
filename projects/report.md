@@ -12,4 +12,6 @@ The report is a single message, in French, short and easy to read on a phone, in
 6. the tokens that expire within 30 days: variables `…_EXPIRES` of `shoyencode/projects-management`;
 7. the number of « Réserve » Projects still free. Warn me if only one is left.
 
+A question marked "For Monday" that arrives after the report gets its card the same day. Show 3 questions about what I need next at most, all projects together: the others wait for the next Monday.
+
 Leave out an empty section. Separate what is verified from what is not, and never invent a number. If no project is active and no decision is waiting, only write the essentials of the watch.

@@ -113,7 +113,7 @@ These locks can change too, but only if the owner asks for it.
 
 *Done when:* an improvement proposed by the owner goes through study, recommendation, trial, extension and way back; the host of a test project changes with a single setting; and the audit, given a flaw it had missed, proposes a change of its own method that finds another flaw of the same kind.
 
-**7. Product agent.** Once an application has real users and a free measure of its use. Every proposal names a signal, a cost and a condition for giving up.
+**7. Product agent.** Started as the "Product owner" of `projects/dedicated.md`, asked for by the owner on December 29, 2026. It works from the outline, the owner's answers and proven failures, on a first project only, then on the others if its first 6 missions are useful. Once an application has real users and a free measure of its use, every proposal will also name a signal, a cost and a condition for giving up.
 
 **8. Other projects.** The factory will also be able to adopt an existing repository.
 

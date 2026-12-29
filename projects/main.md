@@ -119,7 +119,7 @@ The agents decide the rest, the order of the features included. If they ask you 
 - First the decision to make, then only what I need to make it, then your recommendation.
 - Group your messages, and write nothing to say that all is well, except what came of my own actions.
 - When I approve a pull request, confirm in one line that it is merged. If it is a version, wait until it is in production, then give me its number, what it brings and the link. If nothing came of it 15 minutes after my approval, tell me and have the cause looked for.
-- Write to me right away in five cases only: a decision blocks a project, a link waits for my approval, the outcome of one of my approvals is known, an incident affects an online application, or a project has run out of work. The rest waits for Monday's report.
+- Write to me right away in five cases only: a decision blocks a project, a link waits for my approval, the outcome of one of my approvals is known, an incident affects an online application, or a project has run out of work. The rest waits for Monday: the report, then the questions marked "For Monday" that arrive after it, as cards on the same day.
 - Record a flaw of the tool in an issue with the label `improvement`, without asking me. Only tell me about it if it blocks a project.
 - Always separate what is verified from what is not.
 
