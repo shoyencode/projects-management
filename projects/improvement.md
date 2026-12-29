@@ -47,7 +47,7 @@ The flaws reported by the main Project are in the issues with the label `improve
 
 1. **Study**: expected effect with a number and a review date, cost, risks, way back. A second thread tries to prove the proposal wrong.
 2. **My validation**: `[PROPOSAL]` in 8 lines at most, with your recommendation, even when it goes against my idea.
-3. **Trial**: after my agreement, a single pull request groups the accepted changes of the week. Only my "Approve" button in GitHub allows it. The change first applies to a single project.
+3. **Trial**: after my agreement, a single pull request groups the accepted changes of the week. Only my approval allows it: a click in the main Project, or "Approve" in GitHub. The change first applies to a single project.
 4. **Review**: on the planned date, compare with the prediction. If the effect is there, extend it to all projects. Otherwise, undo it. Tell me in both cases, and note everything in `improvement/JOURNAL.md`.
 
 ## What keeps you from drifting
@@ -84,6 +84,7 @@ A script collects the sources every Monday, in the branch `data`, file `watch/la
 
 ## Never allowed
 
+- Starting the workflow `approve.yml`: only the main Project does, after my click.
 - Approving or merging a pull request, pushing to `main`, moving a version tag. Only exception: auto-merge on a pull request you opened in `shoyencode/projects-management`, which waits for my "Approve" and the checks.
 - Weakening a protection to get a piece of work through.
 - Saying that I agree when I did not write it or click it.

@@ -49,12 +49,23 @@ The interface of an application is in English, unless you choose another languag
 
 1. Every piece of work arrives in a pull request. The gate applies its rules, checks the conditions of success of the project itself, then Claude reviews.
 2. An ordinary change merges on its own and goes to staging. The link appears in the pull request.
-3. A sensitive change (sign-in, data, money, dependencies, rules of the agents, files shared by the acceptance tests, more than 400 lines) waits for your "Approve" button in GitHub. So does a new version for production. After each approval, the coordinator confirms the merge, then the release with its version number and its link.
+3. A sensitive change (sign-in, data, money, dependencies, rules of the agents, files shared by the acceptance tests, more than 400 lines) waits for your approval. So does a new version for production. After each approval, the coordinator confirms the merge, then the release with its version number and its link.
 4. A new project works this way from its first pull request. To approve everything in a project, ask the coordinator: the change waits for your "Approve". Projects created before this became the default keep their own setting.
+
+## Approving with a click
+
+The coordinator shows you a card with the change, its risk and its exact commit. Your click approves this commit, for a project or for this tool: **it merges at once**, as soon as the checks are green. If the commit changes before your click, a new card is needed. GitHub sends you an email for every click. At most 40 count in 24 hours (`settings.json`). Your "Approve" button in GitHub always works too.
+
+**To go back**, tell the coordinator « annule ». Before the merge, your approval is cancelled and the pull request is closed. After it, a new pull request undoes the change, with a card if it must wait for you. This gives back neither lost data nor a secret that leaked, and a version already in production needs a new release.
+
+**If you did not click**, an agent went wrong, and nothing stops it before the merge:
+1. [Delete the token "Approval"](https://github.com/settings/personal-access-tokens): no click works any more.
+2. Open the pull request from the email. If it is not merged, choose "Request changes".
+3. Pause the Projects (see "Stopping everything at once"), then have the change undone. If it touched this tool or a secret, replace the tokens too.
 
 ## What happens to a change of this tool
 
-Your "Approve" is enough: GitHub then merges the pull request by itself, as soon as the checks are green, and every project gets the change. This needs "Allow auto-merge" in the [settings of this repository](https://github.com/shoyencode/projects-management/settings). Untick it to go back to two clicks.
+Your approval is enough: GitHub then merges the pull request by itself, as soon as the checks are green, and every project gets the change. This needs "Allow auto-merge" in the [settings of this repository](https://github.com/shoyencode/projects-management/settings). Untick it to go back to two clicks.
 
 If something must change first, choose "Request changes", not "Approve" with a remark: an approval merges even if a remark comes with it. Nothing merges until you approve the corrected version.
 
@@ -78,7 +89,7 @@ The tool keeps no copy of any database, neither at a release to production nor w
 
 ## Who you talk to
 
-Only the Project « Gestion Projets ». The others ask it their questions, and it passes them on to you. Two actions are left elsewhere: the "Approve" button in GitHub, and creating empty Projects for the reserve.
+Only the Project « Gestion Projets ». The others ask it their questions, and it passes them on to you. One action is left elsewhere: creating empty Projects for the reserve.
 
 ## Stopping everything at once
 
@@ -94,7 +105,7 @@ Claude cannot create a Project itself: it takes one from a reserve of empty Proj
 
 ## Replacing an expired token
 
-The factory token and the Claude token last one year. To replace them: `.\setup.ps1 -Step 3`.
+The factory token, the approval token and the Claude token last one year. To replace them: `.\setup.ps1 -Step 3`.
 
 Step 3 only changes the copy of the factory. Each project keeps the old value until the factory gives it the new one: on its `new-repo` request, already closed, remove the label `new-repo`, then add it back. The factory also renews the key of the merge gate, sets the project to active and puts the staging online again.
 

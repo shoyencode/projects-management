@@ -211,6 +211,26 @@ function Save-FactoryToken {
   Save-ExpirationDate 'FACTORY_TOKEN' $user
 }
 
+# The clicks of the chat use this one, so that they never touch the factory token.
+function Save-ApprovalToken {
+  Start-Process ('https://github.com/settings/personal-access-tokens/new?name=Approval&description=Sends+the+approvals+clicked+in+the+chat&expires_in=366' +
+    '&pull_requests=write&contents=read&issues=read')
+  Write-Line "If GitHub asks which account to use, choose $Owner. The page is already filled in:"
+  Write-Line 'only choose "All repositories", then create the token.'
+  while ($true) {
+    $token = Read-Token '^github_pat_\w{50,}$'
+    $user = Invoke-Api "$GitHubApi/user" $token
+    if ($user.Status -ne 200 -or $user.Body.login -ne $Owner) { Write-Problem "This token does not come from the account $Owner. Create another one."; continue }
+    if ((Invoke-Api "$GitHubApi/repos/$Repo/pulls" $token).Status -ne 200) { Write-Problem 'This token does not see the pull requests. Create another one from the page that is already filled in.'; continue }
+    # An empty branch creates nothing: GitHub answers 422 to a token that may write code, 403 or 404 to the others.
+    $canWrite = (Invoke-Api "$GitHubApi/repos/$Repo/git/refs" $token 'Post').Status -notin 403, 404
+    if (-not $canWrite -and (Invoke-Api "$GitHubApi/repos/$Repo/actions/secrets" $token).Status -ne 200) { break }
+    Write-Problem 'This token has too many rights, such as "Secrets" or "Contents: write". Create another one from the page that is already filled in.'
+  }
+  Set-RepoSecret 'APPROVAL_TOKEN' $token
+  Save-ExpirationDate 'APPROVAL_TOKEN' $user
+}
+
 function Save-ClaudeToken {
   if (-not (Get-Command claude -ErrorAction SilentlyContinue)) { throw 'The "claude" command cannot be found. Tell Claude Code about it.' }
   Write-Line 'A Claude page is about to open: authorize, then copy the token shown here, which starts with "sk-ant-oat".'
@@ -264,6 +284,7 @@ function Save-CloudflareToken {
 function Save-Tokens {
   $tokens = [ordered]@{
     FACTORY_TOKEN           = @('Factory', { Save-FactoryToken })
+    APPROVAL_TOKEN          = @('Approval', { Save-ApprovalToken })
     CLAUDE_CODE_OAUTH_TOKEN = @('Claude', { Save-ClaudeToken })
     CLOUDFLARE_API_TOKEN    = @('Cloudflare', { Save-CloudflareToken })
   }
@@ -331,7 +352,7 @@ function Disable-Connectors {
 $Steps = @(
   @{ Title = 'The GitHub account of the agents'; Run = { Install-AgentsAccount } }
   @{ Title = 'Connect Claude to this account'; Run = { Connect-ClaudeToGitHub } }
-  @{ Title = 'The three other tokens'; Run = { Save-Tokens } }
+  @{ Title = 'The other tokens'; Run = { Save-Tokens } }
   @{ Title = 'The GitHub budget'; Run = { Confirm-Budget } }
   @{ Title = 'The Claude Projects'; Run = { New-ClaudeProjects } }
   @{ Title = 'The connectors'; Run = { Disable-Connectors } }
