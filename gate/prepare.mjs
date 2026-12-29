@@ -40,11 +40,13 @@ export async function prepare(number, { github, repository, state, url, readAfte
     description: pr.body ?? '',
     pendingBefore: JSON.parse(content(PENDING, base) || '[]'),
     pendingAfter: JSON.parse(pending.content || '[]'),
+    tests: pending.tests ?? [],
     codeowners: content('.github/CODEOWNERS', base),
     robot: pr.user.login === 'dependabot[bot]',
     maxLines: conditions.maxLines,
   });
   if (!pending.normal) refusals.push(`${PENDING} must be a normal file in a normal folder, not a link.`);
+  if (files.some(({ filename, status }) => filename === 'npm-shrinkwrap.json' && status !== 'removed')) refusals.push('npm reads npm-shrinkwrap.json instead of package-lock.json. Remove it.');
   if (refusals.length > 0) {
     const reviews = github.api('GET', `${here}/pulls/${number}/reviews?per_page=100`);
     if (!readVerdicts(reviews).some((verdict) => verdict.sha === sha && verdict.refused)) post(`### Broken rules\n\n- ${refusals.join('\n- ')}`, { refused: true });

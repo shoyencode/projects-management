@@ -7,6 +7,18 @@ const isTest = (path) => path.startsWith('specs/') && path !== 'specs/pending.js
 const isHelper = (path) => isTest(path) && !path.endsWith('.spec.ts');
 const isCode = (path) => !path.startsWith('specs/') && !path.startsWith('docs/');
 
+/**
+ * Files outside specs/ that an acceptance test names by a relative path, whatever it does with them: once merged, they
+ * could change along with the code. In a locator, ".." is a place in the page.
+ */
+function outsideFiles({ path, content }) {
+  const names = [...content.matchAll(/(?<!locator\(\s*)['"`](\.\.?(?:\/[^'"`]*|(?=['"`])))/gi)].map(([, name]) => name);
+  return names.filter((name) => {
+    const target = posix.join(posix.dirname(path), name);
+    return target !== 'app.json' && !`${target}/`.startsWith('specs/');
+  });
+}
+
 /** Patterns of CODEOWNERS: "/folder/", "/file" or "/name*.ext", all from the root of the repository. */
 export function reservedFiles(codeowners) {
   return codeowners
@@ -25,7 +37,7 @@ function section(description, title) {
  * @returns {{ refusals: string[], sensitive: string[] }} refusals: what blocks the pull request.
  *   sensitive: why the owner must approve it.
  */
-export function examine({ files, description, pendingBefore, pendingAfter, codeowners, robot, maxLines }) {
+export function examine({ files, description, pendingBefore, pendingAfter, tests, codeowners, robot, maxLines }) {
   const paths = files.map(({ path }) => path);
   const refusals = [];
   const sensitive = [];
@@ -42,6 +54,10 @@ export function examine({ files, description, pendingBefore, pendingAfter, codeo
   const added = pendingAfter.filter((title) => !pendingBefore.includes(title));
   if (added.length > 0 && paths.some(isCode)) {
     refusals.push(`A pull request with code can only shorten specs/pending.json. Added: ${added.join(', ')}.`);
+  }
+  for (const test of tests) {
+    if (test.content === undefined) refusals.push(`${test.path} must be a normal file, not a link.`);
+    else for (const name of outsideFiles(test)) refusals.push(`${test.path} uses "${name}". In specs/, only use packages, app.json and other files of specs/.`);
   }
 
   const reserved = reservedFiles(codeowners);

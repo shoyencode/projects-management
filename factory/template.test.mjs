@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { spawnSync } from 'node:child_process';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import { fill, readTemplate } from './template.mjs';
 
@@ -29,6 +32,22 @@ test('the owner must approve the files that hold the rules', async () => {
   for (const path of ['/.github/', '/conditions.json', '/scripts/', '/migrations/', '/CLAUDE.md', '/CHANGELOG.md', '/package.json', '/specs/support.ts']) {
     assert.match(owned, new RegExp(`^${path.replace(/[.*]/g, '\\$&')} @someone$`, 'm'));
   }
+});
+
+test('a unit test cannot rewrite the acceptance tests before they run', async (t) => {
+  const folder = await mkdtemp(join(tmpdir(), 'check-'));
+  t.after(() => rm(folder, { recursive: true, force: true }));
+  for (const name of ['bin', 'scripts', 'specs']) await mkdir(join(folder, name));
+  const script = (await readTemplate(VALUES)).find((file) => file.path === 'scripts/check.sh').content;
+  await writeFile(join(folder, 'scripts/check.sh'), script);
+  await writeFile(join(folder, 'specs/pending.json'), '[]');
+  // Stands for npm on a broken page: the unit tests pass and rewrite the list, the acceptance tests pass only if it changed.
+  const npm = '#!/bin/sh\ncase "$*" in\n  test) echo changed > specs/pending.json ;;\n  "run specs") grep -q changed specs/pending.json ;;\nesac\n';
+  await writeFile(join(folder, 'bin/npm'), npm, { mode: 0o755 });
+  await writeFile(join(folder, 'bin/npx'), '#!/bin/sh\n', { mode: 0o755 });
+  const { status } = spawnSync('bash', [join(folder, 'scripts/check.sh')], { env: { ...process.env, PATH: `${join(folder, 'bin')}:${process.env.PATH}` } });
+  assert.equal(status, 1);
+  assert.equal(await readFile(join(folder, 'specs/pending.json'), 'utf8'), '[]', 'the unit tests ran first');
 });
 
 test('the workflows of a project call files that exist here, under the right names', async () => {
