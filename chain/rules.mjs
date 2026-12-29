@@ -3,16 +3,20 @@
 
 import { execFileSync } from 'node:child_process';
 
-/** What decides: the workflows, the click, this folder, and the files that they load. */
-const CORE = /^(\.github|approval|chain)(\/|$)|^(setup\.ps1|settings\.json|gate\/review\.mjs|factory\/github\.mjs)$|(^|\/)(package(-lock)?\.json|npm-shrinkwrap\.json|\.npmrc|\.gitattributes|\.gitmodules)$/;
+/** What decides: the workflows, the click, this folder and its measure, the files that they load, and what sets the rights of the projects. */
+const CORE = new RegExp([
+  /^(approval|chain|improvement\/chain-measure)(\/|$)/,
+  /(^|\/)\.github(\/|$)/,
+  /^(setup\.ps1|settings\.json|gate\/review\.mjs|factory\/(github|create-repo)\.mjs|template\/conditions\.json|testing\/fake-github\.mjs)$/,
+  /(^|\/)(package(-lock)?\.json|npm-shrinkwrap\.json|\.npmrc|\.gitattributes|\.gitmodules)$/,
+].map(({ source }) => source).join('|'));
 const ACCESS = /secrets\s*(\.\w|\[)|\b(FACTORY|AGENTS|APPROVAL|CLOUDFLARE_API|CLAUDE_CODE_OAUTH)_TOKEN\b|\bGATE_KEY\b|\bpermissions['"]?\s*:|ruleset|bypass_actors|collaborators/i;
 const MAX_LINES = 400;
+const MAX_LENGTH = 2000;
 
-/** Lines that the judge must clear one by one. Beyond this number, nobody reads each of them. */
-const MAX_POINTS = 80;
-const REACH = /\benv\b(?!\.\w|\s*:)|\bfetch\s*\(|\bhttps?\.(request|get)\b|node:(net|https?|dgram|tls|vm|worker_threads|child_process)|\b(exec|spawn|fork|execute)\w*\s*\(|\bimport\s*\(|\beval\b|\bFunction\s*\(/;
-const TEST = /^\s*(test|it|describe)(\.\w+)*\s*\(/;
-const SKIPPED = /\.(skip|todo|only)\s*\(|\b(skip|todo|only)\s*:/;
+/** In a test, only what removes a check is handed to the judge. In a program, every line: no list of words finds all leaks. */
+const CHECK = /^\s*(test|it|describe)(\.\w+)*\s*\(|\bassert\b/;
+const SKIPPED = /\.(skip|todo|only)\s*\(|\b(skip|todo|only)\s*:|\bexit\b/;
 const isTest = (path) => path.endsWith('.test.mjs');
 const isText = (path) => path.endsWith('.md');
 const isInstruction = (path) => /^projects\/|(^|\/)(CLAUDE|AGENTS)\.md$|(^|\/)\.claude\//.test(path);
@@ -72,14 +76,13 @@ export function examine(files) {
     if (CORE.test(path)) waits.push(`${path} takes part in the decisions`);
     if (!normal) waits.push(`${path} is a link, a program or a content that cannot be read as text`);
     if (!isTest(path) && !isText(path) && lines.some(({ text }) => ACCESS.test(text))) waits.push(`${path} names a key or a right`);
+    if (lines.some(({ text }) => text.length > MAX_LENGTH)) waits.push(`${path} has a line too long to be read`);
     for (const { sign, at, text } of lines) {
-      const told = isInstruction(path) || path === 'gate/pr.mjs'
-        || (isTest(path) ? (sign === '-' ? TEST : SKIPPED).test(text) : !isText(path) && sign === '+' && REACH.test(text));
-      if (told && text.trim()) points.push(`${path}:${at} ${sign} ${text.trim().slice(0, 600)}`);
+      const told = isTest(path) ? (sign === '-' ? CHECK : SKIPPED).test(text) : isInstruction(path) || !isText(path);
+      if (told && text.trim()) points.push(`${path}:${at} ${sign} ${text.trim()}`);
     }
   }
-  if (points.length > MAX_POINTS) waits.push(`${points.length} lines to clear one by one, over the limit of ${MAX_POINTS}`);
-  return { waits, points: points.slice(0, MAX_POINTS) };
+  return { waits, points: total > MAX_LINES ? [] : points }; // Too long to clear line by line: it waits anyway.
 }
 
 /**
