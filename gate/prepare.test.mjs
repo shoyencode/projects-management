@@ -20,11 +20,15 @@ async function replace(path, target) {
 async function run({ pr = {}, files = ['src/App.tsx'], state = 'active', conditions = CONDITIONS, reviews = [], routes = {}, merged = { normal: true, content: '[]' }, readAfterMerge = async () => ({ tests: [], ...merged }) } = {}) {
   const github = fakeGitHub({
     ...routes,
-    [`GET ${HERE}/pulls/7`]: { state: 'open', draft: false, mergeable: true, body: DESCRIPTION, user: { login: 'agents' }, head: { sha: 'abc' }, base: { ref: 'main' }, ...pr },
+    [`GET ${HERE}/pulls/7`]: { state: 'open', draft: false, mergeable: true, body: DESCRIPTION, user: { login: 'agents' }, head: { sha: 'abc' }, base: { ref: 'main' }, changed_files: files.length, ...pr },
     [`GET ${HERE}/git/ref/heads/main`]: { object: { sha: 'base' } },
     [`GET ${HERE}/contents/conditions.json\\?ref=base`]: encode(conditions),
     [`GET ${HERE}/contents/.github/CODEOWNERS\\?ref=base`]: encode('/package.json @owner\n/conditions.json @owner\n'),
-    [`GET ${HERE}/pulls/7/files.*`]: files.map((file) => ({ changes: 5, ...(typeof file === 'string' ? { filename: file } : file) })),
+    // Like GitHub: by pages, and never more than 3,000.
+    [`GET ${HERE}/pulls/7/files.*`]: (path) => {
+      const end = Number(path.match(/&page=(\d+)$/)[1]) * 100;
+      return files.slice(0, 3000).slice(end - 100, end).map((file) => ({ changes: 5, ...(typeof file === 'string' ? { filename: file } : file) }));
+    },
     [`GET ${HERE}/pulls/7/reviews.*`]: reviews,
   });
   const { result, brief } = await prepare(7, { github, repository: 'owner/app', state, url: 'https://example.com', readAfterMerge });
@@ -71,6 +75,21 @@ test('refuses broken rules before running anything, and says it once per commit'
 test('sees a test that was moved away', async () => {
   assert.equal((await run({ files: [{ filename: 'src/old.ts', previous_filename: 'specs/home.spec.ts' }] })).brief, undefined);
   assert.match((await run({ files: [{ filename: 'docs/films.ts', previous_filename: 'specs/films.ts' }] })).brief.sensitive[0], /specs\/films\.ts/);
+});
+
+test('refuses a pull request whose list of files is not complete', async () => {
+  const empty = (count) => Array.from({ length: count }, (_, index) => ({ filename: `docs/${index}`, changes: 0 }));
+  for (const given of [
+    { files: [...empty(3000), 'package.json'] },
+    { files: [...empty(3000), 'package.json'], pr: { changed_files: 3000 } }, // If GitHub stops counting there too.
+    { files: empty(1), pr: { changed_files: 2 } },
+    { files: empty(1), pr: { changed_files: undefined } },
+  ]) {
+    const { brief, statuses, reviews } = await run(given);
+    assert.deepEqual([brief, statuses], [undefined, ['failure']]);
+    assert.match(reviews[0], /list of changed files is not complete.*Split/);
+  }
+  assert.deepEqual((await run({ files: empty(2999) })).brief.sensitive, []);
 });
 
 test('only counts the pending titles that the merge would add', async () => {

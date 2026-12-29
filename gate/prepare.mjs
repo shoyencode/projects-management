@@ -5,6 +5,8 @@ import { pullRequest } from './pr.mjs';
 import { examine } from './rules.mjs';
 
 const PENDING = 'specs/pending.json';
+/** GitHub lists no more files than this for a pull request. */
+const MAX_FILES = 3000;
 const CONFLICT = 'Conflict with main: bring the branch up to date.';
 
 /** @returns {Promise<{ result: string, brief?: object }>} brief: what the next steps need, if they must run. */
@@ -24,7 +26,7 @@ export async function prepare(number, { github, repository, state, url, readAfte
   };
   const conditions = readConditions(content('conditions.json', base));
   const files = [];
-  for (let page = 1; page === 1 || files.length === (page - 1) * 100; page += 1) {
+  for (let page = 1; page === 1 || (files.length === (page - 1) * 100 && files.length < MAX_FILES); page += 1) {
     files.push(...github.api('GET', `${here}/pulls/${number}/files?per_page=100&page=${page}`));
   }
   // Neither the list of the branch, which may be older than main, nor GitHub's reading of it, which follows links:
@@ -45,6 +47,9 @@ export async function prepare(number, { github, repository, state, url, readAfte
     robot: pr.user.login === 'dependabot[bot]',
     maxLines: conditions.maxLines,
   });
+  if (files.length !== pr.changed_files || files.length >= MAX_FILES) {
+    refusals.push(`The list of changed files is not complete: GitHub gives ${files.length} of ${pr.changed_files ?? 'an unknown number'}, and never more than ${MAX_FILES}. Split this pull request. If it is small, update its branch to check it again.`);
+  }
   if (!pending.normal) refusals.push(`${PENDING} must be a normal file in a normal folder, not a link.`);
   if (files.some(({ filename, status }) => filename === 'npm-shrinkwrap.json' && status !== 'removed')) refusals.push('npm reads npm-shrinkwrap.json instead of package-lock.json. Remove it.');
   if (refusals.length > 0) {
