@@ -54,7 +54,7 @@ The interface of an application is in English, unless you choose another languag
 
 ## Approving with a click
 
-The coordinator shows you a card with the change, its risk and its exact commit. Your click approves this commit, for a project or for this tool: **it merges at once**, as soon as the checks are green. If the commit changes before your click, a new card is needed. GitHub sends you an email for every click. At most 40 count in 24 hours (`settings.json`). Your "Approve" button in GitHub always works too.
+The coordinator shows you a card with the change, its risk and its exact commit. Your click approves this commit, for a project or for this tool: **it merges at once**, as soon as the checks are green. If the commit changes before your click, a new card is needed. After it, only an update with the main branch keeps your approval, and only for this tool: what you approved stays the same. GitHub sends you an email for every click. At most 40 count in 24 hours (`settings.json`). Your "Approve" button in GitHub always works too.
 
 **To go back**, tell the coordinator « annule ». Before the merge, your approval is cancelled and the pull request is closed. After it, a new pull request undoes the change, with a card if it must wait for you. This gives back neither lost data nor a secret that leaked, and a version already in production needs a new release.
 
