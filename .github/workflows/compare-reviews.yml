@@ -1,0 +1,76 @@
+name: compare-reviews
+
+# Started by hand: compares two wordings of gate/reviewer.md on invented cases (improvement/secret-rule).
+# 68 reviews at most over all runs: a new run only does what the earlier ones left. To delete once the trial is over.
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: compare-reviews
+
+jobs:
+  plan: # No secret.
+    # Never a second attempt: it would hide the answers of the first. Start a new run instead.
+    if: >-
+      github.ref == 'refs/heads/main' && github.run_attempt == 1
+      && (github.actor == github.repository_owner || github.actor == vars.AGENTS_ACCOUNT)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: { actions: read, contents: read }
+    outputs:
+      done: ${{ steps.plan.outputs.done }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - id: plan
+        run: node improvement/secret-rule/compare.mjs
+        env:
+          STEP: plan
+          GH_TOKEN: ${{ github.token }}
+
+  review: # The only job with a secret: the sign-in of the reviewer. The cases are read, never started.
+    needs: plan
+    if: github.run_attempt == 1
+    strategy:
+      fail-fast: false
+      matrix:
+        share: [0, 1, 2, 3]
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    permissions: { contents: read }
+    environment:
+      name: factory
+      deployment: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - run: node improvement/secret-rule/compare.mjs
+        env:
+          STEP: review
+          SHARE: ${{ matrix.share }}
+          DONE: ${{ needs.plan.outputs.done }}
+          ANSWERS: ${{ runner.temp }}/answers.jsonl
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: answers-${{ matrix.share }}
+          path: ${{ runner.temp }}/answers.jsonl
+          if-no-files-found: error
+          retention-days: 90
+
+  report: # No secret.
+    needs: review
+    if: always() && needs.review.result != 'skipped' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: { actions: read, contents: read }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - run: node improvement/secret-rule/compare.mjs
+        env:
+          STEP: report
+          GH_TOKEN: ${{ github.token }}
