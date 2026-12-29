@@ -81,10 +81,11 @@ function Set-RepoSecret([string]$Name, [string]$Value) {
 }
 
 # Calls an API with a token that gh does not know, and returns the HTTP status instead of throwing.
-function Invoke-Api([string]$Uri, [string]$Token, [string]$Method = 'Get') {
+function Invoke-Api([string]$Uri, [string]$Token, [string]$Method = 'Get', $Json) {
   $headers = @{ Authorization = "Bearer $Token"; Accept = 'application/json'; 'User-Agent' = 'setup' }
+  $content = if ($Json) { @{ Body = $Json; ContentType = 'application/json' } } else { @{} }
   try {
-    $response = Invoke-WebRequest -Uri $Uri -Method $Method -Headers $headers -UseBasicParsing -TimeoutSec 30
+    $response = Invoke-WebRequest -Uri $Uri -Method $Method -Headers $headers -UseBasicParsing -TimeoutSec 30 @content
     $body = if ($response.Content) { $response.Content | ConvertFrom-Json }
     return [pscustomobject]@{ Status = [int]$response.StatusCode; Body = $body; Headers = $response.Headers }
   } catch {
@@ -222,8 +223,10 @@ function Save-ApprovalToken {
     $user = Invoke-Api "$GitHubApi/user" $token
     if ($user.Status -ne 200 -or $user.Body.login -ne $Owner) { Write-Problem "This token does not come from the account $Owner. Create another one."; continue }
     if ((Invoke-Api "$GitHubApi/repos/$Repo/pulls" $token).Status -ne 200) { Write-Problem 'This token does not see the pull requests. Create another one from the page that is already filled in.'; continue }
-    # An empty branch creates nothing: GitHub answers 422 to a token that may write code, 403 or 404 to the others.
-    $canWrite = (Invoke-Api "$GitHubApi/repos/$Repo/git/refs" $token 'Post').Status -notin 403, 404
+    # A branch on a commit that does not exist creates nothing: GitHub answers 422 to a token that may write code, 403 to the
+    # others. An incomplete request gets 422 whatever the token: seen on the real GitHub.
+    $branch = '{"ref":"refs/heads/probe","sha":"' + ('0' * 40) + '"}'
+    $canWrite = (Invoke-Api "$GitHubApi/repos/$Repo/git/refs" $token 'Post' $branch).Status -notin 403, 404
     if (-not $canWrite -and (Invoke-Api "$GitHubApi/repos/$Repo/actions/secrets" $token).Status -ne 200) { break }
     Write-Problem 'This token has too many rights, such as "Secrets" or "Contents: write". Create another one from the page that is already filled in.'
   }
