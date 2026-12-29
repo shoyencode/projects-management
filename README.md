@@ -52,6 +52,12 @@ The interface of an application is in English, unless you choose another languag
 3. A sensitive change (sign-in, data, money, dependencies, rules of the agents, more than 400 lines) waits for your "Approve" button in GitHub. So does a new version for production. After each approval, the coordinator confirms the merge, then the release with its version number and its link.
 4. A new project works this way from its first pull request. To approve everything in a project, ask the coordinator: the change waits for your "Approve". Projects created before this became the default keep their own setting.
 
+## What happens to a change of this tool
+
+Your "Approve" is enough: GitHub then merges the pull request by itself, as soon as the checks are green, and every project gets the change. This needs "Allow auto-merge" in the [settings of this repository](https://github.com/shoyencode/projects-management/settings). Untick it to go back to two clicks.
+
+If something must change first, choose "Request changes", not "Approve" with a remark: an approval merges even if a remark comes with it. Nothing merges until you approve the corrected version.
+
 ## Conditions of success
 
 Every repository has a file `conditions.json`: the commands that must succeed, the number of lines above which you are asked, and whether merges are automatic. To add a condition, ask the coordinator, for example « exige que la page d'accueil de X se charge en moins de 2 secondes ». The change waits for your "Approve".
