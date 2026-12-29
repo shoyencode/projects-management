@@ -86,7 +86,7 @@ The six effects: a key or a right added or widened, a check loosened, more thing
 
 **What the owner gives up once it decides:** a mistake of the review could change what counts as their agreement, or let a hidden leak through, and every project follows at once. The report cannot be trusted alone either: all agents write with the same account.
 
-**Not there yet, and needed before it decides:** the key that merges, the reading of the owner's approval, signed answers, tests that cannot reach each other, and the step that takes the projects back to the version before. They come together, with their own approval, after the measure.
+**Not there yet, and needed before it decides:** the key that merges, the reading of the owner's approval, signed answers, tests that cannot reach each other, a subject for new behaviour (a flaw of the tool can be fixed without a proposal, so only the owner's click stops a new behaviour presented as a flaw), and the step that takes the projects back to the version before. They come together, with their own approval, after the measure.
 
 ## A tool that improves itself
 
@@ -98,7 +98,7 @@ The six effects: a key or a right added or widened, a check loosened, more thing
 
 Example with a bug that reached production: the bug is fixed in the project, the tool gets a check that prevents this kind of bug everywhere, and the audit looks for why it had not seen it.
 
-A change of the tool follows a path: study with a predicted effect and a second agent that tries to prove it wrong, agreement of the owner, trial on a single project, review on a planned date. If the effect is there, it extends to every project. Otherwise it is undone.
+A change of the tool follows a path: study with a predicted effect and a second agent that tries to prove it wrong, agreement of the owner, trial on a single project, review on a planned date. If the effect is there, it extends to every project. Otherwise it is undone. A recorded flaw skips the first agreement if its fix passes the narrow test of `projects/improvement.md`: its pull request still waits for the owner.
 
 A loop that changes itself can learn to give itself good marks instead of making progress. Three locks prevent it:
 - **The agreement of the owner is required.** No agent can change the tool, or the way it improves, without their approval. A false click could: see "What a click proves".
@@ -117,7 +117,7 @@ These locks can change too, but only if the owner asks for it.
 
 *Done when:* an improvement proposed by the owner goes through study, recommendation, trial, extension and way back; the host of a test project changes with a single setting; and the audit, given a flaw it had missed, proposes a change of its own method that finds another flaw of the same kind.
 
-**7. Product agent.** Once an application has real users and a free measure of its use. Every proposal names a signal, a cost and a condition for giving up.
+**7. Product agent.** Started as the "Product owner" of `projects/dedicated.md`, asked for by the owner on December 29, 2026. It works from the outline, the owner's answers and proven failures, on a first project only, then on the others if its first 6 missions are useful. Once an application has real users and a free measure of its use, every proposal will also name a signal, a cost and a condition for giving up.
 
 **8. Other projects.** The factory will also be able to adopt an existing repository.
 
