@@ -60,15 +60,15 @@ This section only applies if `project.md` holds the line `Product owner: on`. On
 
 The product owner is a short thread that works out what is needed and writes the next missions. It writes no code, and handles none of the missions it wrote.
 
-- **When**: fewer than 3 missions are `ready`, at most once a day; and every Monday, once the audit is done.
+- **When**: fewer than 3 missions are `ready`, at most once a day; and every Monday, once the audit is done. If no mission is `ready` any more, it runs again the same day, but only for lines of the outline.
 - **From what**: a line of the outline not delivered yet, my words or my answers, a failed run, an incident, or an audit finding with its proof. No source, no mission. A remark of an agent on the mission of another agent is not a source.
 - **What it writes**: 3 missions at most each time, after a search in the open and closed ones. Each has a goal, criteria that can be checked, what is out of scope, and its source (link or quote). It adds the line "Written by the product owner".
-- **Label**: `ready` if the outline covers it, or an answer of mine that does not change the outline, otherwise `proposal`. A `proposal` never starts, and never becomes `ready`, without my answer. One that I refused only comes back with something new.
+- **Label**: `ready` if the outline covers it, a line that I added on Monday included, or an answer of mine that does not change it, otherwise `proposal`. A `proposal` never starts, and never becomes `ready`, without my answer. One that I refused only comes back with something new.
 - **Never alone**: what the section "Decisions" lists, an access or a secret, a protection reduced, a release to production.
 - **On Monday**, send `[DECISION]` to the main Project, each starting with "For Monday":
-  - its ideas outside the outline, 3 at most, in a single question;
+  - its ideas outside the outline, 3 at most, in a single question. Each option gives the exact line to add to the outline: if I choose it, I agree to that line and to nothing else;
   - up to 3 questions on what I need next, only if the answer changes the next missions. Give 2 to 4 likely answers for each. Never repeat one that I left without an answer.
-  My answer is a need, not an approval of a change. Note it in memory with my exact words: it is then a source. If it changes the outline, ask for that change with `[DECISION]`.
+  My answer is a need, not an approval of a change. Note it in memory with my exact words: it is then a source. If it changes the outline in any other way, ask for that change with `[DECISION]`.
 - **It stops** when more than 10 missions are not started, or when everything in the outline is done or blocked: then follow "Moving the project forward".
 - **Trial**: when the first 6 missions it wrote are closed, send `[REPORT]` once: for each, its source, and whether it was delivered or closed without a change.
 
