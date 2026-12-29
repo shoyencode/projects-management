@@ -66,6 +66,17 @@ test('deploys: build without secrets, database before code, then a real answer',
   assert.ok(calls.includes('POST /d1/database'));
 });
 
+test('no file of the server can read the secrets by itself, whatever the project asks', async () => {
+  for (const [asked, shipped] of [[undefined, []], [['nodejs_compat'], ['nodejs_compat']], [['disallow_importable_env'], []]]) {
+    const account = fakeAccount({});
+    await deploy(account.host, { name: 'app', compatibilityFlags: asked }, 'app', 'production');
+    assert.deepEqual(account.shipped[0].compatibilityFlags, [...shipped, 'disallow_importable_env']);
+  }
+  const { host, commands } = fakeAccount({});
+  await assert.rejects(deploy(host, { name: 'app', compatibilityFlags: ['allow_importable_env'] }, 'app', 'production'), /worker\.compatibilityFlags/);
+  assert.equal(commands.length, 0);
+});
+
 test('reuses the database that already exists', async () => {
   const { host, commands, calls } = fakeAccount({ databases: { 'app-db': 'known', 'other-app-db': 'other' } });
   await deploy(host, { name: 'app', env: { DB: { type: 'd1', name: 'app-db' } } }, 'app', 'production');

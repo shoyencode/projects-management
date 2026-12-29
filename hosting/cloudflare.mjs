@@ -73,6 +73,8 @@ export function create(env, { fetch = globalThis.fetch, execute = run, wait = pa
 
     async deploy(name, target, { build, migrations }) {
       const config = await readBuild(build, application(name, target), target);
+      // Without it, any file of the server reads every secret by itself. With it, only the code that worker/index.ts gives them to.
+      config.compatibilityFlags = [...new Set([...(config.compatibilityFlags ?? []), 'disallow_importable_env'])];
       // `cf` runs the cloudflare.config.ts of the current folder, with the token: work in a folder that only holds the build.
       const folder = await mkdtemp(join(tmpdir(), 'deploy-'));
       const output = join(folder, OUTPUT);

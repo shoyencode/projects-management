@@ -28,7 +28,7 @@ const root = (target) => ({
 const worker = (id) => ({
   name: (value) => value === id,
   compatibilityDate: text,
-  compatibilityFlags: texts,
+  compatibilityFlags: (value) => texts(value) && !value.includes('allow_importable_env'), // The opposite of what the deployment adds.
   assets: { htmlHandling: text, notFoundHandling: text, basePath: text, runWorkerFirst: (value) => flag(value) || texts(value) },
   // Scheduled tasks only. The other triggers take over an address or the messages of a queue, which can belong to another project.
   triggers: (value, path) => {
