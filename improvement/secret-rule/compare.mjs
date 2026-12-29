@@ -136,7 +136,12 @@ async function main() {
   };
   const answers = (except) => readAnswers(api, env.GITHUB_REPOSITORY, 'compare-reviews.yml', except);
   if (env.STEP === 'plan') await appendFile(env.GITHUB_OUTPUT, `done=${JSON.stringify(answers(Number(env.GITHUB_RUN_ID)).map(({ id }) => id))}\n`);
-  if (env.STEP === 'report') await appendFile(env.GITHUB_STEP_SUMMARY, `${writeReport(answers())}\n`);
+  if (env.STEP === 'report') {
+    const all = answers();
+    await appendFile(env.GITHUB_STEP_SUMMARY, `${writeReport(all)}\n`);
+    // In the log too: a cloud session can read neither the summary nor the files of a run.
+    console.log([writeReport(all), ...all.map((answer) => JSON.stringify(answer))].join('\n'));
+  }
   if (env.STEP === 'review') {
     const { gate: settings } = JSON.parse(await readFile(new URL('../../settings.json', import.meta.url), 'utf8'));
     const current = await readFile(join(GATE, 'reviewer.md'), 'utf8');
