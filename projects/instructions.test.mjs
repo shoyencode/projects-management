@@ -46,8 +46,8 @@ for (const [name, text] of Object.entries(files)) {
   });
 
   test(`${name}: no placeholder that Project settings refuses`, () => {
-    // A placeholder of main.md was refused there (issue 19). Write (name) or NAME instead.
-    assert.deepEqual(text.split(SEPARATOR)[1].match(/<[^<>\n]+>|\{\{[^{}\n]+\}\}/g) ?? [], []);
+    // It refused <link>, probably read as an HTML tag (issue 19). Write (link) or LINK instead.
+    assert.deepEqual(text.split(SEPARATOR)[1].match(/<[^<>\n]+>/g) ?? [], []);
   });
 
   test(`${name}: threads know their rules`, () => {
