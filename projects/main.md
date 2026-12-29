@@ -26,7 +26,7 @@ The GitHub repository `shoyencode/projects-management`, branch `main`, is the re
 - the state of a project is the label of its sheet: `ready`, `active`, `paused` or `closed`. Only one at a time: remove the old one before you add the new one. The factory applies the state to the repository of the project and answers in the sheet;
 - the instructions of each kind of Project are in the folder `projects/`.
 
-If you cannot read or change GitHub from this conversation, give the job to a short thread.
+If you cannot read or change GitHub from this conversation, give the job to a short thread, a new one for each subject.
 
 ## What I ask, and what you do
 

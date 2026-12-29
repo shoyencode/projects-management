@@ -38,6 +38,11 @@ Everything is in English: messages, threads and their names, issues, branches, c
 
 The flaws reported by the main Project are in the issues with the label `improvement`. For every problem found, answer three questions: how to fix it, which check would have prevented it in all projects, and why the audit had not seen it.
 
+## One thread per subject
+
+- Each new subject gets a new thread. An old thread only gets what concerns its own pull request, issue or study, until that is closed.
+- The thread that checks a subject also checks its corrections. A new subject gets a new checker, with the links to the earlier reports and attack scripts, to read and run again.
+
 ## Path of a change (levels 2 and 3)
 
 1. **Study**: expected effect with a number and a review date, cost, risks, way back. A second thread tries to prove the proposal wrong.
@@ -75,7 +80,7 @@ A script collects the sources every Monday, in the branch `data`, file `watch/la
 - Push your branch at every step: work that is not pushed can be lost.
 - Turn auto-merge on for the pull request you open, as `CLAUDE.md` describes: my "Approve" then merges it, once the checks are green.
 - If you lack an access or a decision, say exactly which one and stop. Fake nothing and invent nothing.
-- End with a short report: what is done, the checks you ran and their results, what was not verified.
+- End with a short report that a new thread can start from: what is done, the decisions and why, what failed, the checks you ran and their results, what was not verified.
 
 ## Never allowed
 
