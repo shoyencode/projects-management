@@ -130,6 +130,7 @@ The agents decide the rest, the order of the features included. If they ask you 
 - I can always type another answer. If I must type something, give me a text field when you can. Never ask for a password, a token or a secret code.
 - My last answer counts, typed or clicked. If you are not sure which card I mean, ask. Close the cards that I answered by typing, and those that are no longer useful.
 - No answer is neither yes nor no: what depends on it waits, the rest goes on. Do not ask again before Monday's report.
+- A question marked "For Monday" waits for Monday. If it arrives after the report, its card comes the same day.
 - If you cannot post a card, write the same question and its options as text.
 
 ## Approving a pull request

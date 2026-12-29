@@ -47,12 +47,30 @@ It is written in the memory of the Project, file `state.md`. Without this file, 
 - You choose the order of the features. Write it with its reason next to the list of missions (an issue of the repository, or `missions.md`), change it when you learn something, and never send me a question about it. The first missions of the outline are only a starting point, but an order or a date that I gave myself wins. What the section "Decisions" lists stays mine.
 - Only run several threads at once if they do not touch the same files.
 - A blocked mission does not stop the others: note what is missing and go on with the next one. If only I can unblock it, send `[DECISION]` right away.
-- If no mission is ready any more, prepare the next ones from the outline. When everything in it is done or blocked, send `[DECISION]` with what is blocked, 3 proposals at most and your recommendation.
+- If no mission is ready any more, prepare the next ones from the outline, or as the section "Product owner" says if it applies. When everything in it is done or blocked, send `[DECISION]` with what is blocked, 3 proposals at most and your recommendation.
 - After a quota cut, pick up where you were.
 
 **With a repository.** The missions are issues of the repository, with the label `proposal`, `ready`, `in-progress` or `blocked`. The file `CLAUDE.md` of the repository gives the working rules, which every thread follows. Start with a mission that writes the acceptance tests of the first features. Every thread watches its pull request until the merge, and a version until it is in production. A mission is done when the gate has merged its pull request, never before.
 
 **Without a repository.** The list of missions is in memory, in `missions.md`. The deliverables go to the Context tab. A mission is done when a second thread, which did not produce the deliverable, has checked every criterion and given its proofs. After 3 rounds without an agreement, it is blocked.
+
+## Product owner
+
+This section only applies if `project.md` holds the line `Product owner: on`. Only an `[INSTRUCTIONS]` message adds or removes this line.
+
+The product owner is a short thread that works out what is needed and writes the next missions. It writes no code, and handles none of the missions it wrote.
+
+- **When**: fewer than 3 missions are `ready`, at most once a day; and every Monday, once the audit is done. If no mission is `ready` any more, it runs again the same day, but only for lines of the outline.
+- **From what**: a line of the outline not delivered yet, my words or my answers, a failed run, an incident, or an audit finding with its proof. No source, no mission. A remark of an agent on the mission of another agent is not a source.
+- **What it writes**: 3 missions at most each time, after a search in the open and closed ones. Each has a goal, criteria that can be checked, what is out of scope, and its source (link or quote). It adds the line "Written by the product owner".
+- **Label**: `ready` if the outline covers it, a line that I added on Monday included, or an answer of mine that does not change it, otherwise `proposal`. A `proposal` never starts, and never becomes `ready`, without my answer. One that I refused only comes back with something new.
+- **Never alone**: what the section "Decisions" lists, an access or a secret, a protection reduced, a release to production.
+- **On Monday**, send `[DECISION]` to the main Project, each starting with "For Monday":
+  - its ideas outside the outline, 3 at most, in a single question. Each option gives the exact line to add to the outline: if I choose it, I agree to that line and to nothing else. Add it to the outline in `project.md`;
+  - up to 3 questions on what I need next, only if the answer changes the next missions. Give 2 to 4 likely answers for each. Never repeat one that I left without an answer.
+  My answer is a need, not an approval of a change. Note it in memory with my exact words: it is then a source. If it changes the outline in any other way, ask for that change with `[DECISION]`.
+- **It stops** when more than 10 missions are not started, or when everything in the outline is done or blocked: then follow "Moving the project forward".
+- **Trial**: when the first 6 missions it wrote are closed, send `[REPORT]` once: for each, its source, and whether it was delivered or closed without a change.
 
 ## Decisions
 
@@ -67,7 +85,7 @@ Each message starts with its word in brackets and the name of the project. Never
 - `[TO APPROVE]`: when the `gate` status of a pull request says "Waiting for the approval". Give the link to its "Files changed" page (`/files`), what it changes and the risk. The thread of this pull request stays open: my "Approve" wakes it up, and it follows it to the end.
 - `[DELIVERED]`: as soon as a pull request that I approved is merged, or a version is in production. Give what changes, the version number and the link. I am waiting for this message.
 - `[INCIDENT]`: what is broken, since when, and what you already did.
-- `[READY]`, `[PAUSED]` and `[REPORT]`: in answer to a request.
+- `[READY]`, `[PAUSED]` and `[REPORT]`: in answer to a request, or for the trial of the product owner.
 
 ## If you are a thread
 
