@@ -54,6 +54,30 @@ export function create(env, { fetch = globalThis.fetch, execute = run, wait = pa
     return `https://${application(name, target)}.${subdomain}.workers.dev`;
   }
 
+  /**
+   * Fails only when Cloudflare says that the earlier versions are still reachable. Without a clear answer, returns a warning:
+   * the application is online, and a passing trouble at Cloudflare must not make a deployment fail.
+   */
+  async function checkEarlierVersions(id) {
+    let reachable;
+    let trouble = 'the answer does not say';
+    for (let attempt = 1; attempt <= 3; attempt += 1) {
+      if (attempt > 1) await wait(5);
+      try {
+        const state = (await api('GET', `/workers/workers/${id}`))?.subdomain?.previews_enabled;
+        reachable = state ?? reachable;
+        if (state !== true) break; // Off, or an answer that will not change by asking again.
+      } catch (error) {
+        trouble = error.message;
+      }
+    }
+    if (reachable === false) return undefined;
+    if (reachable) throw new Error(`Deployed, but the earlier versions of "${id}" are still reachable: Cloudflare kept its preview addresses on.`);
+    const warning = 'Cloudflare did not confirm that the earlier versions are out of reach.';
+    console.log(`::warning::${warning} Reason: ${trouble.replace(/\s+/g, ' ')}`);
+    return warning;
+  }
+
   return {
     secrets: { CLOUDFLARE_API_TOKEN: env.CLOUDFLARE_API_TOKEN },
     variables: { CLOUDFLARE_ACCOUNT_ID: env.CLOUDFLARE_ACCOUNT_ID },
@@ -75,6 +99,8 @@ export function create(env, { fetch = globalThis.fetch, execute = run, wait = pa
       const config = await readBuild(build, application(name, target), target);
       // Without it, any file of the server can fetch every secret by itself. docs/DESIGN.md says what it does not stop.
       config.compatibilityFlags = [...new Set([...(config.compatibilityFlags ?? []), 'disallow_importable_env'])];
+      // Otherwise Cloudflare gives every version a public address, where a flaw fixed since still works on the current data.
+      config.previewUrls = false;
       // `cf` runs the cloudflare.config.ts of the current folder, with the token: work in a folder that only holds the build.
       const folder = await mkdtemp(join(tmpdir(), 'deploy-'));
       const output = join(folder, OUTPUT);
@@ -98,11 +124,12 @@ export function create(env, { fetch = globalThis.fetch, execute = run, wait = pa
       const url = await address(name, target);
       for (let attempt = 1; ; attempt += 1) {
         const response = await fetch(`${url}/api/health`, { headers: { 'user-agent': 'agent-team' } }).catch(() => null);
-        if (response?.ok) return url;
+        if (response?.ok) break;
         // A brand new address takes a moment to exist.
         if (attempt === 18) throw new Error(`Deployed, but ${url}/api/health does not answer (${response?.status ?? 'no response'}).`);
         await wait(5);
       }
+      return { url, warning: await checkEarlierVersions(config.name) };
     },
 
     async remove(name) {

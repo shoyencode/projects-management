@@ -97,11 +97,13 @@ jobs:
             production) message="Version $VERSION in production: $URL" ;;
             *) message="On staging: $URL" ;;
           esac
+          if [ -n "$WARNING" ]; then message+=$'\n\n'"$WARNING"; fi
           gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" -f body="$message" --silent
         env:
           TARGET: ${{ inputs.target }}
           PR: ${{ inputs.pr }}
           URL: ${{ steps.deploy.outputs.url }}
+          WARNING: ${{ steps.deploy.outputs.warning }}
           VERSION: ${{ steps.prepare.outputs.version }}
           GH_TOKEN: ${{ github.token }}
 
@@ -118,7 +120,7 @@ jobs:
         run: |
           log="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
           gh api "repos/$GITHUB_REPOSITORY/issues" -f title="Deployment to $TARGET failed" -f 'labels[]=ready' --silent \
-            -f body="The work is merged but not online. Look for the cause in the log: $log"
+            -f body="The work is merged, but its deployment did not finish. The log gives the cause, and says whether the new version is online: $log"
           if [ -n "$PR" ]; then
             gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" -f body="Merged, but the deployment to $TARGET failed: $log" --silent
           fi

@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { readYaml } from '../testing/workflow.mjs';
 import { readBuild } from './cloudflare-build.mjs';
 import { create } from './cloudflare.mjs';
 import { copyMigrations, versionCommit, versionNotes } from './deploy.mjs';
@@ -15,7 +16,7 @@ const ENV = { CLOUDFLARE_API_TOKEN: 'token', CLOUDFLARE_ACCOUNT_ID: 'account' };
 const PREFIX = 'https://api.cloudflare.com/client/v4/accounts/account';
 
 /** A fake Cloudflare account. */
-function fakeAccount({ scripts = [], secrets = [], databases = {}, health = [200] } = {}) {
+function fakeAccount({ scripts = [], secrets = [], databases = {}, health = [200], previews = [false] } = {}) {
   const calls = [];
   const commands = [];
   const shipped = [];
@@ -25,6 +26,11 @@ function fakeAccount({ scripts = [], secrets = [], databases = {}, health = [200
     calls.push(`${method} ${path}`);
     const answer = (result) => ({ json: async () => ({ success: true, result }) });
     if (path === '/workers/subdomain') return answer({ subdomain: 'me' });
+    if (path.startsWith('/workers/workers/')) {
+      const state = previews.length > 1 ? previews.shift() : previews[0];
+      if (state instanceof Error) throw state;
+      return answer({ subdomain: { enabled: true, previews_enabled: state } });
+    }
     if (path === '/workers/scripts') return answer(scripts.map((id) => ({ id })));
     if (path.endsWith('/secrets')) return answer(secrets.map((name) => ({ name, type: 'secret_text' })));
     if (path.startsWith('/d1/database?name=')) {
@@ -56,7 +62,7 @@ test('deploys: build without secrets, database before code, then a real answer',
   const { host, commands, calls, shipped } = fakeAccount({ health: [404, 200] });
   await host.build('staging');
   const result = await deploy(host, { name: 'app-staging', env: { DB: { type: 'd1', name: 'app-staging-db' }, TEXT: { type: 'text', value: '' } } }, 'app', 'staging');
-  assert.equal(result, 'https://app-staging.me.workers.dev');
+  assert.deepEqual(result, { url: 'https://app-staging.me.workers.dev', warning: undefined });
   assert.deepEqual(commands, [
     ['cf build --mode staging', false],
     ['cf d1 migrations apply new --dir sql', true],
@@ -77,6 +83,44 @@ test('no file of the server can read the secrets by itself, whatever the project
   assert.equal(commands.length, 0);
 });
 
+test('no earlier version stays reachable, whatever the project asks', async () => {
+  for (const asked of [undefined, false]) {
+    const { host, shipped, calls } = fakeAccount({});
+    await deploy(host, { name: 'app-staging', previewUrls: asked }, 'app', 'staging');
+    assert.equal(shipped[0].previewUrls, false);
+    assert.equal(calls.at(-1), 'GET /workers/workers/app-staging', 'and the setting is read back');
+  }
+  for (const asked of [true, null, 'false']) {
+    const { host, commands } = fakeAccount({});
+    await assert.rejects(deploy(host, { name: 'app', previewUrls: asked }, 'app', 'production'), /worker\.previewUrls/);
+    assert.equal(commands.length, 0);
+  }
+});
+
+test('fails when Cloudflare says that earlier versions are still reachable, and only then', async (t) => {
+  const down = new Error('down');
+  const log = t.mock.method(console, 'log', () => {});
+  const run = (previews) => deploy(fakeAccount({ previews }).host, { name: 'app' }, 'app', 'production');
+  for (const previews of [[true], [down, true], [true, down], [true, undefined]]) await assert.rejects(run(previews), /Deployed, but the earlier versions of "app" are still reachable/);
+  // Late, or once in trouble: the next answer counts.
+  for (const previews of [[true, true, false], [down, false]]) assert.equal((await run(previews)).warning, undefined);
+  assert.equal(log.mock.callCount(), 0);
+  // No clear answer: the deployment passes, with a warning for the pull request and the reason in the log.
+  for (const [previews, reason] of [[[down], /^::warning::.*Reason: down$/], [[undefined], /^::warning::.*Reason: the answer does not say$/]]) {
+    assert.match((await run(previews)).warning, /did not confirm/);
+    assert.match(log.mock.calls.at(-1).arguments[0], reason);
+  }
+});
+
+test('announces on the pull request what the deployment could not confirm', async () => {
+  const { jobs } = readYaml(await readFile(new URL('../.github/workflows/project-deploy.yml', import.meta.url), 'utf8'));
+  const { run } = jobs.deploy.steps.find(({ name }) => name === 'Announce the result on the pull request');
+  const announce = (WARNING) =>
+    execFileSync('bash', ['-e', '-c', `gh() { printf '%s\\n' "$@"; }\n${run}`], { encoding: 'utf8', env: { ...process.env, TARGET: 'staging', PR: '7', URL: 'https://a', WARNING } });
+  assert.match(announce(''), /body=On staging: https:\/\/a\n--silent/);
+  assert.match(announce('Not confirmed.'), /body=On staging: https:\/\/a\n\nNot confirmed\.\n--silent/);
+});
+
 test('reuses the database that already exists', async () => {
   const { host, commands, calls } = fakeAccount({ databases: { 'app-db': 'known', 'other-app-db': 'other' } });
   await deploy(host, { name: 'app', env: { DB: { type: 'd1', name: 'app-db' } } }, 'app', 'production');
@@ -95,7 +139,7 @@ test('never replaces a secret of the dashboard, and stops before the database', 
   // A secret that the code only declares, or does not mention, is kept.
   for (const kept of [{ CODE: { type: 'secret' } }, {}]) {
     const result = await deploy(fakeAccount(account).host, { name: 'app', env: kept }, 'app', 'production');
-    assert.equal(result, 'https://app.me.workers.dev');
+    assert.equal(result.url, 'https://app.me.workers.dev');
   }
 });
 

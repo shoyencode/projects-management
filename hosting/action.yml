@@ -14,6 +14,9 @@ outputs:
   url:
     description: Public address of the application
     value: ${{ steps.hosting.outputs.url }}
+  warning:
+    description: What the deployment could not confirm, empty when all is well
+    value: ${{ steps.hosting.outputs.warning }}
 
 runs:
   using: composite

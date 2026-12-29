@@ -74,14 +74,14 @@ const STEPS = {
     const { TARGET, PROJECT, BUILD, COMMIT: commit, VERSION: version, GITHUB_REPOSITORY: repository, GITHUB_TOKEN: token } = env;
     delete env.GITHUB_TOKEN; // The tool of the host has no use for it.
     const host = chooseHost((await settings()).host, env);
-    const url = await host.deploy(repository.split('/')[1], TARGET, { build: BUILD, migrations: await copyMigrations(PROJECT, commit) });
+    const { url, warning } = await host.deploy(repository.split('/')[1], TARGET, { build: BUILD, migrations: await copyMigrations(PROJECT, commit) });
     console.log(`Online: ${url}`);
     if (version) {
       const notes = `${versionNotes(gitIn(PROJECT)('show', `${commit}:CHANGELOG.md`), version)}\n\n${url}`;
       // Never attach a copy of the database: the releases of a public repository can be downloaded by anyone.
       connect(token).release(repository, { tag: `v${version}`, title: `Version ${version}`, notes, commit });
     }
-    return { url };
+    return { url, warning };
   },
 };
 
