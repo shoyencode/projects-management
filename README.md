@@ -49,7 +49,7 @@ The interface of an application is in English, unless you choose another languag
 
 1. Every piece of work arrives in a pull request. The gate applies its rules, checks the conditions of success of the project itself, then Claude reviews.
 2. An ordinary change merges on its own and goes to staging. The link appears in the pull request.
-3. A sensitive change (sign-in, data, money, dependencies, rules of the agents, more than 400 lines) waits for your "Approve" button in GitHub. So does a new version for production. After each approval, the coordinator confirms the merge, then the release with its version number and its link.
+3. A sensitive change (sign-in, data, money, dependencies, rules of the agents, files shared by the acceptance tests, more than 400 lines) waits for your "Approve" button in GitHub. So does a new version for production. After each approval, the coordinator confirms the merge, then the release with its version number and its link.
 4. A new project works this way from its first pull request. To approve everything in a project, ask the coordinator: the change waits for your "Approve". Projects created before this became the default keep their own setting.
 
 ## What happens to a change of this tool

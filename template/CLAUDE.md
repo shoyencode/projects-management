@@ -20,8 +20,8 @@ Agents develop this repository. A merge gate decides when a piece of work is don
 ## A mission, from start to finish
 
 1. Read the whole issue and label it `in-progress`. If a decision or an access is missing, say which one in the issue, label it `blocked` and stop.
-2. **Tests first.** A separate pull request adds one test per criterion to `specs/`, written from the user's point of view, and lists their titles in `specs/pending.json`. It only touches `specs/` and `docs/`, and may cover several missions. Start its description with `Refs #number`.
-3. **Then the code.** One pull request per mission writes the code and removes the titles from `specs/pending.json`. It changes no acceptance test. Start its description with `Closes #number`.
+2. **Tests first.** A separate pull request adds one test per criterion to `specs/`, written from the user's point of view, and lists their titles in `specs/pending.json`. It only touches `specs/` and `docs/`, and may cover several missions. A shared file of `specs/`, such as `support.ts`, waits for the owner's approval. Start its description with `Refs #number`.
+3. **Then the code.** One pull request per mission writes the code and removes the titles from `specs/pending.json`. It changes nothing else in `specs/`. Start its description with `Closes #number`.
 4. Fill in the sections "Verified" and "Not verified" with what you really ran.
 5. Watch your pull request until it is merged. Fix what the gate reports: 3 reviews at most, then the mission is blocked.
 
