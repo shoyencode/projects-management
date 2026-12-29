@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { rename, rm, symlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -10,7 +11,15 @@ import { readAfterMerge } from './preview.mjs';
 const HERE = 'repos/owner/app';
 const DESCRIPTION = 'Closes #4\n\n## Verified\nEverything.\n\n## Not verified\nNothing.\n';
 const CONDITIONS = { commands: ['npm run check'], maxLines: 400, maxReviews: 3, autoMerge: true };
-const encode = (value) => ({ content: Buffer.from(typeof value === 'string' ? value : JSON.stringify(value)).toString('base64') });
+const write = (value) => Buffer.from(typeof value === 'string' ? value : JSON.stringify(value));
+const hash = (bytes) => createHash('sha1').update(`blob ${bytes.length}\0`).update(bytes).digest('hex');
+/** What GitHub answers for a file, seen on the real one on 2026-12-29: from 1 MiB on, it gives no content. */
+const encode = (value) => {
+  const bytes = write(value);
+  const small = bytes.length < 2 ** 20;
+  return { type: 'file', size: bytes.length, sha: hash(bytes), encoding: small ? 'base64' : 'none', content: small ? bytes.toString('base64') : '' };
+};
+const blob = (value) => ({ [`GET ${HERE}/git/blobs/${hash(write(value))}`]: { encoding: 'base64', content: write(value).toString('base64') } });
 
 async function replace(path, target) {
   await rm(path);
@@ -158,4 +167,31 @@ test('only deploys what changes the application, and ships a new version', async
     [`GET ${HERE}/contents/package.json\\?ref=abc`]: encode({ version: '1.1.0' }),
   };
   assert.deepEqual((await run({ files: ['package.json', 'CHANGELOG.md'], routes })).brief.targets, ['staging', 'production']);
+});
+
+const PADDING = ' '.repeat(2 ** 20);
+const RESERVED = `${'#'.repeat(2 ** 20)}\n/src/ @owner\n`;
+
+test('reads each file whole, however large', async () => {
+  const at = (path, value, ref = 'base') => ({ [`GET ${HERE}/contents/${path}\\?ref=${ref}.*`]: encode(value), ...blob(value) });
+  const conditions = JSON.stringify({ ...CONDITIONS, maxLines: 1 }) + PADDING;
+  assert.match((await run({ routes: at('conditions.json', conditions) })).brief.sensitive[0], /over the limit of 1/);
+  assert.match((await run({ routes: at('.github/CODEOWNERS', RESERVED) })).brief.sensitive[0], /reserved files \(src\/App\.tsx\)/);
+  assert.ok((await run({ routes: at('specs/pending.json', `["A"]${PADDING}`), merged: { normal: true, content: '["A"]' } })).brief);
+  const version = (number) => JSON.stringify({ version: number }) + PADDING;
+  const routes = { ...at('package.json', version('1.0.0')), ...at('package.json', version('1.1.0'), 'abc') };
+  assert.deepEqual((await run({ files: ['package.json'], routes })).brief.targets, ['staging', 'production']);
+});
+
+test('stops when what GitHub gives is not the whole file', async () => {
+  const path = `GET ${HERE}/contents/.github/CODEOWNERS\\?ref=base.*`;
+  const bytes = write(RESERVED);
+  const answers = {
+    // For a link to a large file, the real GitHub gives its start, the size of that start, and the hash of the link.
+    'start of a file behind a link': { [path]: { type: 'file', size: 2 ** 20, sha: hash(write('../large')), encoding: 'base64', content: bytes.subarray(0, 2 ** 20).toString('base64') } },
+    'link that leads nowhere': { [path]: { type: 'symlink', size: 8, sha: hash(write('../large')), target: '../large' } },
+    'folder': { [path]: [] },
+    'large file cut again': { [path]: encode(RESERVED), [`GET ${HERE}/git/blobs/.*`]: { encoding: 'base64', content: '' } },
+  };
+  for (const [name, routes] of Object.entries(answers)) await assert.rejects(run({ routes }), /CODEOWNERS cannot be read whole/, name);
 });

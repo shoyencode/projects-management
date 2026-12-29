@@ -1,5 +1,6 @@
 // First step of the gate: the fixed rules, without running anything from the pull request.
 
+import { createHash } from 'node:crypto';
 import { readConditions } from './conditions.mjs';
 import { pullRequest } from './pr.mjs';
 import { examine } from './rules.mjs';
@@ -20,7 +21,12 @@ export async function prepare(number, { github, repository, state, url, readAfte
   const base = github.api('GET', `${here}/git/ref/heads/main`).object.sha;
   const content = (path, ref) => {
     const file = github.find(`${here}/contents/${path}?ref=${ref}`);
-    return file ? Buffer.from(file.content, 'base64').toString() : '';
+    if (!file) return '';
+    const { content: text } = file.encoding === 'none' ? github.api('GET', `${here}/git/blobs/${file.sha}`) : file; // From 1 MiB on.
+    const bytes = Buffer.from(text ?? '', 'base64');
+    // Behind a link, GitHub cuts a large file without a word: only the hash tells.
+    if (createHash('sha1').update(`blob ${bytes.length}\0`).update(bytes).digest('hex') !== file.sha) throw new Error(`${path} cannot be read whole, or is a link.`);
+    return bytes.toString();
   };
   const conditions = readConditions(content('conditions.json', base));
   // Neither the list of the branch, which may be older than main, nor GitHub's reading of it, which follows links:
