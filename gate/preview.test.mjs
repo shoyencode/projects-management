@@ -53,8 +53,9 @@ test('gives the programs and the links of specs/', async (t) => {
     await mkdir(at('specs', 'pages'));
     await writeFile(at('specs', 'pages', 'é.spec.ts'), 'one');
     await writeFile(at('specs', 'help.mjs'), 'two');
+    await writeFile(at('specs', 'odd\t\n"name.spec.ts'), 'four');
     await writeFile(at('specs', 'picture.png'), 'three');
     await symlink('../docs/home.ts', at('specs', 'home.spec.ts'));
   });
-  assert.deepEqual(tests, [{ path: 'specs/help.mjs', content: 'two' }, { path: 'specs/home.spec.ts' }, { path: 'specs/pages/é.spec.ts', content: 'one' }]);
+  assert.deepEqual(tests, [{ path: 'specs/help.mjs', content: 'two' }, { path: 'specs/home.spec.ts' }, { path: 'specs/odd\t\n"name.spec.ts', content: 'four' }, { path: 'specs/pages/é.spec.ts', content: 'one' }]);
 });

@@ -76,10 +76,6 @@ test('refuses an acceptance test that uses a file from outside specs/, which cou
   assert.match(examine(pr({ tests: [{ path: 'specs/a.spec.ts' }] })).refusals[0], /not a link/);
 });
 
-test('refuses the file that npm would read instead of the lock file', () => {
-  assert.match(examine(pr({ files: files('npm-shrinkwrap.json') })).refusals[0], /Remove it/);
-});
-
 test('lets code shorten the waiting list, never extend it', () => {
   const code = files('src/App.tsx', 'specs/pending.json');
   assert.deepEqual(examine(pr({ files: code, pendingBefore: ['A', 'B'], pendingAfter: ['B'] })).refusals, []);

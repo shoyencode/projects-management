@@ -37,8 +37,8 @@ export async function readAfterMerge({ address, token, base, sha, path }) {
     }
     if (!['100644', ''].includes(mode(path))) return { normal: false };
     const tests = git('ls-tree', '-r', '-z', tree, '--', 'specs/').split('\0').filter(Boolean).flatMap((entry) => {
-      const [info, place] = entry.split('\t');
-      if (!info.startsWith('100')) return [{ path: place }];
+      const place = entry.slice(entry.indexOf('\t') + 1); // A name can hold tabs too.
+      if (!entry.startsWith('100')) return [{ path: place }];
       return /\.[cm]?[jt]sx?$/.test(place) ? [{ path: place, content: git('show', `${tree}:${place}`) }] : [];
     });
     return { normal: true, content: mode(path) && git('show', `${tree}:${path}`), tests };

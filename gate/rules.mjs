@@ -59,7 +59,6 @@ export function examine({ files, description, pendingBefore, pendingAfter, tests
     if (test.content === undefined) refusals.push(`${test.path} must be a normal file, not a link.`);
     else for (const name of outsideFiles(test)) refusals.push(`${test.path} uses "${name}". In specs/, only use packages, app.json and other files of specs/.`);
   }
-  if (paths.includes('npm-shrinkwrap.json')) refusals.push('npm reads npm-shrinkwrap.json instead of package-lock.json. Remove it.');
 
   const reserved = reservedFiles(codeowners);
   const touched = paths.filter((path) => isHelper(path) || reserved.some((pattern) => posix.matchesGlob(path, pattern)));

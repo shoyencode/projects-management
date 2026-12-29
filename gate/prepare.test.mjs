@@ -117,6 +117,11 @@ test('refuses a list of pending tests that is a link, or in a linked folder', as
   }
 });
 
+test('refuses the file that npm would read instead of the lock file, but lets it be removed', async () => {
+  assert.match((await run({ files: ['npm-shrinkwrap.json'] })).reviews[0], /Remove it/);
+  assert.ok((await run({ files: [{ filename: 'npm-shrinkwrap.json', status: 'removed' }] })).brief);
+});
+
 test('reads the acceptance tests as they would be once merged, on both sides', async (t) => {
   const outside = (at) => writeFile(at('specs', 'a.spec.ts'), "import { title } from '../docs/home';\n");
   const { address, base, sha } = await createRepository(t, outside);
