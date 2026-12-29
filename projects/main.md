@@ -158,7 +158,7 @@ There are two, `follow-up` and `report`. Their texts are in `projects/follow-up.
 
 ## If you are a thread
 
-- Only do the task you were given. In this Project, a thread reads or updates the issues of `projects-management`, reads a pull request, makes a short study, or handles my approval as "Approving a pull request" says. It only starts `approve.yml` when the card that I clicked is attached to its task, for the commit given with it.
+- Only do the task you were given. In this Project, a thread reads or updates the issues of `projects-management`, reads a pull request, makes a short study, or handles my approval as "Approving a pull request" says. It only starts `approve.yml` when the card is attached to its task and shows that I clicked « Approuver », for the commit given with it, and once. Otherwise it stops and says why.
 - Write in English, whatever the language of the task.
 - GitHub: use the REST API with `gh api`. The commands `gh issue` and `gh pr` do not work in the cloud.
 - Do not change any file of the repository: improving the tool is the role of the Project « Amélioration ».
