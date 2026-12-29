@@ -4,15 +4,18 @@ import { readConditions } from './conditions.mjs';
 import { pullRequest } from './pr.mjs';
 import { examine } from './rules.mjs';
 
+const PENDING = 'specs/pending.json';
+const CONFLICT = 'Conflict with main: bring the branch up to date.';
+
 /** @returns {Promise<{ result: string, brief?: object }>} brief: what the next steps need, if they must run. */
-export async function prepare(number, { github, repository, state, url }) {
+export async function prepare(number, { github, repository, state, url, readAfterMerge }) {
   const here = `repos/${repository}`;
   const pr = github.api('GET', `${here}/pulls/${number}`);
   const sha = pr.head.sha;
   if (pr.state !== 'open' || pr.draft || pr.base.ref !== 'main') return { result: 'Closed, draft, or not aimed at main: nothing to do.' };
   const { setStatus, post, readVerdicts } = pullRequest({ github, repository, number, sha, url });
   if (state !== 'active') return { result: setStatus('pending', 'Project paused: merges resume with it.') };
-  if (pr.mergeable === false) return { result: setStatus('failure', 'Conflict with main: bring the branch up to date.') };
+  if (pr.mergeable === false) return { result: setStatus('failure', CONFLICT) };
 
   const base = github.api('GET', `${here}/git/ref/heads/main`).object.sha;
   const content = (path, ref) => {
@@ -24,6 +27,10 @@ export async function prepare(number, { github, repository, state, url }) {
   for (let page = 1; page === 1 || files.length === (page - 1) * 100; page += 1) {
     files.push(...github.api('GET', `${here}/pulls/${number}/files?per_page=100&page=${page}`));
   }
+  // Neither the list of the branch, which may be older than main, nor GitHub's reading of it, which follows links:
+  // what counts is the list once merged.
+  const pending = await readAfterMerge({ base, sha, path: PENDING });
+  if (pending.conflict) return { result: setStatus('failure', CONFLICT) };
   const { refusals, sensitive } = examine({
     // A renamed file counts at both places: moving a test away changes it too.
     files: files.flatMap(({ filename, previous_filename: previous, changes }) => [
@@ -31,12 +38,13 @@ export async function prepare(number, { github, repository, state, url }) {
       ...(previous ? [{ path: previous, lines: 0 }] : []),
     ]),
     description: pr.body ?? '',
-    pendingBefore: JSON.parse(content('specs/pending.json', base) || '[]'),
-    pendingAfter: JSON.parse(content('specs/pending.json', sha) || '[]'),
+    pendingBefore: JSON.parse(content(PENDING, base) || '[]'),
+    pendingAfter: JSON.parse(pending.content || '[]'),
     codeowners: content('.github/CODEOWNERS', base),
     robot: pr.user.login === 'dependabot[bot]',
     maxLines: conditions.maxLines,
   });
+  if (!pending.normal) refusals.push(`${PENDING} must be a normal file in a normal folder, not a link.`);
   if (refusals.length > 0) {
     const reviews = github.api('GET', `${here}/pulls/${number}/reviews?per_page=100`);
     if (!readVerdicts(reviews).some((verdict) => verdict.sha === sha && verdict.refused)) post(`### Broken rules\n\n- ${refusals.join('\n- ')}`, { refused: true });

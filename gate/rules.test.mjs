@@ -40,6 +40,16 @@ test('refuses acceptance tests and code in the same pull request', () => {
   assert.deepEqual(examine(pr({ files: files('specs/a.spec.ts', 'specs/pending.json', 'docs/PRODUCT.md'), pendingAfter: ['A'] })).refusals, []);
 });
 
+test('treats every file of specs/ but the waiting list as a test, which waits for the owner unless it is a *.spec.ts', () => {
+  // The first two are loaded in place of support.ts and pending.json, the others by the tests themselves or by Playwright.
+  for (const path of ['specs/support.js', 'specs/pending.json.ts', 'specs/films.ts', 'specs/tsconfig.json', 'specs/node_modules/a/index.js', 'specs/home.spec.js']) {
+    for (const code of ['src/App.tsx', 'worker/api.ts', 'package.json']) assert.match(examine(pr({ files: files(path, code) })).refusals[0], /Make two of them/, path);
+    assert.deepEqual(examine(pr({ files: files(path, 'specs/a.spec.ts') })), { refusals: [], sensitive: [`reserved files (${path})`] });
+  }
+  const ordinary = [['specs/a.spec.ts', 'specs/pending.json', 'docs/PRODUCT.md'], ['src/App.tsx', 'specs/pending.json']];
+  for (const paths of ordinary) assert.deepEqual(examine(pr({ files: files(...paths) })), { refusals: [], sensitive: [] });
+});
+
 test('lets code shorten the waiting list, never extend it', () => {
   const code = files('src/App.tsx', 'specs/pending.json');
   assert.deepEqual(examine(pr({ files: code, pendingBefore: ['A', 'B'], pendingAfter: ['B'] })).refusals, []);

@@ -26,7 +26,7 @@ The owner, on their phone
 
 Claude cannot create a Project: no command or documented API allows it. The owner created a few empty ones in advance, and the main Project takes one for each new project. The report of Monday warns when only one is left.
 
-A project is `ready`, `active`, `paused` or `closed`. Closing deletes nothing. Deleting an application or its database is a separate request, confirmed from the owner's GitHub account, after a backup.
+A project is `ready`, `active`, `paused` or `closed`. Closing deletes nothing. Deleting an application or its database is a separate request, confirmed from the owner's GitHub account. No copy is kept: Cloudflare can bring a deleted database back for 7 days.
 
 | | With a repository | Without a repository |
 |---|---|---|
@@ -43,7 +43,7 @@ Without a repository, no technical lock stops an agent: these rules are instruct
 |---|---|
 | Outline of a project, start, pause, resume, closing | The owner, in the conversation |
 | Change of the tool: rules, checks, models, hosting, audit method | The owner, in the conversation, then "Approve" |
-| Sensitive code (sign-in, data, money, migrations, dependencies, rules of the agents) and release to production | The owner, with "Approve" in GitHub |
+| Sensitive code (sign-in, data, money, migrations, dependencies, rules of the agents, files shared by the acceptance tests) and release to production | The owner, with "Approve" in GitHub |
 | Deleting an online application or its data | The owner, with a label from their GitHub account |
 | Anything sent, published or paid for outside | The owner, in the conversation |
 | Everything else, staging included | The agents, under the rules of the gate |
@@ -56,9 +56,9 @@ For code, "Approve" is the only agreement that counts: it comes from the owner's
 2. **Missions.** Tests first, in their own pull request, listed in `specs/pending.json` as long as they fail. Then the code, which cannot touch those tests.
 3. **Gate.** Always read from `main`. Fixed rules, then the commands of `conditions.json` run by the gate itself without any secret, then a review by Claude that can only read, 3 rounds at most. A pull request once found sensitive, or on which the owner asked for changes, waits for their "Approve" on its last commit. The commit approved is read from the run that the approval started, because GitHub moves the review itself to a new commit after a plain merge of `main`: any new commit needs a new "Approve", and so does a change of the target branch.
 4. **Merge.** With a key that only the gate holds. A rule refuses every other way to write to `main`, even for the owner.
-5. **Deployment.** Staging at every merge, production when a version is approved. The result is announced in the pull request, then by the coordinator.
+5. **Deployment.** Staging at every merge, production when a version is approved. A first job builds the project without any secret. A second one checks this build, then puts it online without running anything of the project. The result is announced in the pull request, then by the coordinator.
 
-A release to production does not copy the database, because the releases of a public repository can be downloaded by anyone. Going back relies on [Time Travel](https://developers.cloudflare.com/d1/reference/time-travel/) of Cloudflare D1: any minute of the last 7 days on the free plan, 30 days on the paid one. Closing a project and deleting an application still store a copy in the releases of its repository.
+A release to production does not copy the database, because the releases of a public repository can be downloaded by anyone. Going back relies on [Time Travel](https://developers.cloudflare.com/d1/reference/time-travel/) of Cloudflare D1: any minute of the last 7 days on the free plan, 30 days on the paid one. For the same reason, closing a project or deleting an application makes no copy either.
 
 The host and the database are replaceable modules, chosen in `settings.json`. Changing the kind of database would still be real work: this separation reduces it, it does not remove it.
 
@@ -102,6 +102,7 @@ These locks can change too, but only if the owner asks for it.
 - **Same family of models.** Claude reviews Claude, with the same blind spots. Hence the priority given to automatic checks.
 - **Separation of the projects.** It covers memory and instructions, not rights: all agents share the same GitHub account and the same cloud environment. No production secret is stored there.
 - **Factory token.** The most sensitive secret, because it creates and sets up repositories. Only the workflows of `main` can use it.
+- **Cloudflare token.** The same one deploys every project, and opens all the applications and databases of the account. It stays out of reach of the code of the projects, but not of whoever controls the deployment job, `cf` or its dependencies. Only separate Cloudflare accounts would limit that.
 - **Recent features.** Projects are in beta and scheduled tasks in preview. Their behavior can change: the watch keeps an eye on them.
 
 ## What we learned while building

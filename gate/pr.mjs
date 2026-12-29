@@ -47,9 +47,38 @@ export function readReviews(github, repository, number) {
   return reviews;
 }
 
-/** A dismissed review counts too: agents can dismiss the reviews of the owner. */
-export function hasObjected(reviews, owner) {
-  return reviews.some((review) => review.user?.login === owner && ['CHANGES_REQUESTED', 'DISMISSED'].includes(review.state));
+/**
+ * Whether the owner ever objected. Dismissing their request for changes does not lift it: agents can dismiss the reviews
+ * of the owner. An approval that the agents dismissed is no objection, but GitHub gives both the same state. One that the
+ * owner took back is an objection.
+ */
+export function hasObjected({ github, repository, number, reviews, owner, agentsAccount }) {
+  const answers = reviews.filter((review) => review.user?.login === owner);
+  if (answers.some((review) => review.state === 'CHANGES_REQUESTED')) return true;
+  const dismissed = answers.filter((review) => review.state === 'DISMISSED');
+  if (dismissed.length === 0) return false;
+  const harmless = readApprovalsDismissedBy(agentsAccount, { github, repository, number });
+  return dismissed.some((review) => !harmless.has(review.id)); // Unknown: an objection.
+}
+
+/** Only the history of the pull request says what a review was before it was dismissed, and who did it. */
+function readApprovalsDismissedBy(account, { github, repository, number }) {
+  const found = new Set();
+  for (const { event, actor, dismissed_review: review } of readHistory(github, repository, number, 'timeline')) {
+    if (event !== 'review_dismissed' || !review?.review_id || !account) continue;
+    if (review.state === 'approved' && actor?.login === account) found.add(review.review_id);
+  }
+  return found;
+}
+
+/** Everything that happened to the pull request. GitHub keeps two histories, "events" and "timeline". */
+function readHistory(github, repository, number, name) {
+  const history = [];
+  for (let page = 1, events; page === 1 || events.length > 0; page += 1) {
+    events = github.api('GET', `repos/${repository}/issues/${number}/${name}?per_page=100&page=${page}`);
+    history.push(...events);
+  }
+  return history;
 }
 
 /**
@@ -78,15 +107,10 @@ export function isApproved({ github, repository, number, reviews, owner, head })
 function keptTarget({ github, repository, number, since }) {
   // Read after the reviews: if the target was another one at that moment, its return to main is in the history below.
   if (github.api('GET', `repos/${repository}/pulls/${number}`).base?.ref !== 'main') return false;
-  // Two histories of GitHub: its documentation does not say clearly that both hold these events.
-  for (const history of ['events', 'timeline']) {
-    for (let page = 1, events; page === 1 || events.length > 0; page += 1) {
-      events = github.api('GET', `repos/${repository}/issues/${number}/${history}?per_page=100&page=${page}`);
-      // base_ref_changed, automatic_base_change_succeeded… In doubt about the date, the approval does not count.
-      if (events.some(({ event, created_at: at }) => event?.includes('base') && !(Date.parse(at) < Date.parse(since)))) return false;
-    }
-  }
-  return true;
+  // Its documentation names "events" for a change of target, and is not clear about "timeline": read both.
+  const histories = ['events', 'timeline'].flatMap((name) => readHistory(github, repository, number, name));
+  // base_ref_changed, automatic_base_change_succeeded… In doubt about the date, the approval does not count.
+  return !histories.some(({ event, created_at: at }) => event?.includes('base') && !(Date.parse(at) < Date.parse(since)));
 }
 
 /** What the owner last answered. Their plain comments decide nothing. */

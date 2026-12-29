@@ -235,9 +235,10 @@ function Save-ClaudeToken {
 }
 
 function Save-CloudflareToken {
-  $rights = '[{"key":"page","type":"edit"},{"key":"d1","type":"edit"},{"key":"workers_scripts","type":"edit"},{"key":"account_settings","type":"read"}]'
-  Start-Process ("https://dash.cloudflare.com/profile/api-tokens?permissionGroupKeys=$([uri]::EscapeDataString($rights))&accountId=*&zoneId=all&name=Factory")
-  Write-Line 'The page is already filled in: go on to the summary, then create the token.'
+  $rights = '[{"key":"d1","type":"edit"},{"key":"workers_scripts","type":"edit"},{"key":"account_settings","type":"read"}]'
+  Start-Process ("https://dash.cloudflare.com/profile/api-tokens?permissionGroupKeys=$([uri]::EscapeDataString($rights))&accountId=*&zoneId=all&name=Factory%20$(Get-Date -Format 'yyyy-MM-dd')")
+  Write-Line 'The page is already filled in, except one choice. Under "Account Resources", replace "All accounts" with your account.'
+  Write-Line 'Then go on to the summary, and create the token.'
   Write-Line 'It puts the applications and their databases online.'
   while ($true) {
     $token = Read-Token '^[\w-]{40,}$'
@@ -251,7 +252,7 @@ function Save-CloudflareToken {
       do { $choice = (Wait-Enter 'Number of the Cloudflare account to use') -as [int] } until ($choice -ge 1 -and $choice -le $accounts.Count)
       $account = $accounts[$choice - 1]
     }
-    $missing = 'pages/projects', 'd1/database', 'workers/scripts' |
+    $missing = 'd1/database', 'workers/scripts' |
       Where-Object { (Invoke-Api "$CloudflareApi/accounts/$($account.id)/$_" $token).Status -ne 200 }
     if (-not $missing) { break }
     Write-Problem "This token lacks some rights: $($missing -join ', '). Create another one from the page that is already filled in."

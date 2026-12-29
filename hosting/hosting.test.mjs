@@ -1,24 +1,26 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
+import { readFileSync } from 'node:fs';
+import { cp, mkdir, mkdtemp, readFile, readdir, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { readBuild } from './cloudflare-build.mjs';
 import { create } from './cloudflare.mjs';
-import { versionCommit, versionNotes } from './deploy.mjs';
+import { copyMigrations, versionCommit, versionNotes } from './deploy.mjs';
 import { chooseHost } from './index.mjs';
 
 const ENV = { CLOUDFLARE_API_TOKEN: 'token', CLOUDFLARE_ACCOUNT_ID: 'account' };
 const PREFIX = 'https://api.cloudflare.com/client/v4/accounts/account';
 
 /** A fake Cloudflare account. */
-function fakeAccount({ scripts = [], secrets = [], databases = {}, health = [200], download = { ok: true, status: 200, text: async () => 'CREATE TABLE a;' } } = {}) {
+function fakeAccount({ scripts = [], secrets = [], databases = {}, health = [200] } = {}) {
   const calls = [];
   const commands = [];
-  const fetch = async (url, { method = 'GET', body } = {}) => {
+  const shipped = [];
+  const fetch = async (url, { method = 'GET' } = {}) => {
     if (url.endsWith('/api/health')) return { ok: health[0] === 200, status: health.length > 1 ? health.shift() : health[0] };
-    if (url === 'https://export.example') return download;
     const path = url.replace(PREFIX, '');
     calls.push(`${method} ${path}`);
     const answer = (result) => ({ json: async () => ({ success: true, result }) });
@@ -29,45 +31,45 @@ function fakeAccount({ scripts = [], secrets = [], databases = {}, health = [200
       const searched = path.split('=')[1];
       return answer(Object.entries(databases).filter(([name]) => name.includes(searched)).map(([name, uuid]) => ({ name, uuid })));
     }
-    if (path.endsWith('/export')) return answer(JSON.parse(body).current_bookmark ? { status: 'complete', result: { signed_url: 'https://export.example' } } : { status: 'active', at_bookmark: 'b' });
     if (method === 'POST') return answer({ uuid: 'new' });
     return answer(null);
   };
-  const host = create(ENV, { fetch, execute: (command, env) => commands.push([command.join(' '), Boolean(env)]), wait: async () => {} });
-  return { host, calls, commands };
+  const execute = (command, env, folder) => {
+    commands.push([command.join(' '), Boolean(env)]);
+    if (command[1] === 'deploy') shipped.push(JSON.parse(readFileSync(join(folder, '.cloudflare/output/v1/workers/default/worker.config.json'), 'utf8')));
+  };
+  return { host: create(ENV, { fetch, execute, wait: async () => {} }), calls, commands, shipped };
 }
 
-async function inProject(config, action) {
-  const start = process.cwd();
-  const folder = await mkdtemp(join(tmpdir(), 'project-'));
-  const output = join(folder, '.cloudflare/output/v1/workers/default');
-  await mkdir(output, { recursive: true });
-  await writeFile(join(output, 'worker.config.json'), JSON.stringify(config));
-  process.chdir(folder);
-  try {
-    return { result: await action(), config: JSON.parse(await readFile(join(output, 'worker.config.json'), 'utf8')) };
-  } finally {
-    process.chdir(start);
-  }
+/** The result of a build, as the job that ran the project leaves it. */
+async function buildOf(config, mode = 'production') {
+  const folder = await mkdtemp(join(tmpdir(), 'build-'));
+  await mkdir(join(folder, 'workers/default/bundle'), { recursive: true });
+  await writeFile(join(folder, 'config.json'), JSON.stringify({ buildContext: { isPreview: false, mode } }));
+  await writeFile(join(folder, 'workers/default/worker.config.json'), JSON.stringify(config));
+  return folder;
 }
+
+const deploy = async (host, config, name, target) => host.deploy(name, target, { build: await buildOf(config, target), migrations: 'sql' });
 
 test('deploys: build without secrets, database before code, then a real answer', async () => {
-  const { host, commands, calls } = fakeAccount({ health: [404, 200] });
-  const { result, config } = await inProject({ name: 'app-staging', env: { DB: { type: 'd1', name: 'app-staging-db' }, TEXT: { type: 'text' } } }, () => host.deploy('app', 'staging'));
+  const { host, commands, calls, shipped } = fakeAccount({ health: [404, 200] });
+  await host.build('staging');
+  const result = await deploy(host, { name: 'app-staging', env: { DB: { type: 'd1', name: 'app-staging-db' }, TEXT: { type: 'text', value: '' } } }, 'app', 'staging');
   assert.equal(result, 'https://app-staging.me.workers.dev');
   assert.deepEqual(commands, [
     ['cf build --mode staging', false],
-    ['cf d1 migrations apply new', true],
+    ['cf d1 migrations apply new --dir sql', true],
     ['cf deploy --prebuilt --no-provision --force', true],
   ]);
-  assert.deepEqual(config.env.DB, { type: 'd1', id: 'new' });
+  assert.deepEqual(shipped[0].env.DB, { type: 'd1', id: 'new' });
   assert.ok(calls.includes('POST /d1/database'));
 });
 
 test('reuses the database that already exists', async () => {
   const { host, commands, calls } = fakeAccount({ databases: { 'app-db': 'known', 'other-app-db': 'other' } });
-  await inProject({ name: 'app', env: { DB: { type: 'd1', name: 'app-db' } } }, () => host.deploy('app', 'production'));
-  assert.equal(commands[1][0], 'cf d1 migrations apply known');
+  await deploy(host, { name: 'app', env: { DB: { type: 'd1', name: 'app-db' } } }, 'app', 'production');
+  assert.equal(commands[0][0], 'cf d1 migrations apply known --dir sql');
   assert.ok(!calls.includes('POST /d1/database'));
 });
 
@@ -75,13 +77,13 @@ test('never replaces a secret of the dashboard, and stops before the database', 
   const env = { DB: { type: 'd1', name: 'app-db' }, CODE: { type: 'text', value: 'x' } };
   const account = { scripts: ['app'], secrets: ['CODE'] };
   const { host, commands, calls } = fakeAccount(account);
-  await assert.rejects(inProject({ name: 'app', env }, () => host.deploy('app', 'production')), /secret of the dashboard: CODE/);
-  assert.deepEqual(commands.map(([command]) => command), ['cf build --mode production'], 'no migration, no deployment');
+  await assert.rejects(deploy(host, { name: 'app', env }, 'app', 'production'), /secret of the dashboard: CODE/);
+  assert.deepEqual(commands.map(([command]) => command), [], 'no migration, no deployment');
   assert.ok(!calls.includes('POST /d1/database'));
 
   // A secret that the code only declares, or does not mention, is kept.
   for (const kept of [{ CODE: { type: 'secret' } }, {}]) {
-    const { result } = await inProject({ name: 'app', env: kept }, () => fakeAccount(account).host.deploy('app', 'production'));
+    const result = await deploy(fakeAccount(account).host, { name: 'app', env: kept }, 'app', 'production');
     assert.equal(result, 'https://app.me.workers.dev');
   }
 });
@@ -90,28 +92,19 @@ test('refuses to overwrite another application', async () => {
   const { host, commands } = fakeAccount({ scripts: ['shop', 'app-staging'] });
   await assert.rejects(host.checkName('app'), /app-staging/);
   await host.checkName('other');
-  await assert.rejects(inProject({ name: 'shop' }, () => host.deploy('app', 'production')), /instead of "app"/);
-  assert.deepEqual(commands.map(([command]) => command), ['cf build --mode production'], 'nothing was deployed');
+  await assert.rejects(deploy(host, { name: 'shop' }, 'app', 'production'), /instead of "app"/);
+  assert.deepEqual(commands.map(([command]) => command), [], 'nothing was deployed');
 });
 
 test('says when the application does not answer', async () => {
   const { host } = fakeAccount({ health: [500] });
-  await assert.rejects(inProject({ name: 'app' }, () => host.deploy('app', 'production')), /does not answer \(500\)/);
+  await assert.rejects(deploy(host, { name: 'app' }, 'app', 'production'), /does not answer \(500\)/);
 });
 
-test('backs up and deletes the databases of this project only', async () => {
+test('deletes the databases of this project only', async () => {
   const { host, calls } = fakeAccount({ scripts: ['app', 'shop'], databases: { 'app-db': 'mine', 'my-app-db': 'other' } });
-  const [file, ...others] = await host.backUp('app');
-  assert.equal(await readFile(file, 'utf8'), 'CREATE TABLE a;');
-  assert.deepEqual(others, []);
-  assert.deepEqual(await host.remove('app'), ['app', 'app-db']);
+  assert.deepEqual(await host.remove('app'), ['app', 'app-db (id mine)']);
   assert.deepEqual(calls.filter((call) => call.startsWith('DELETE')), ['DELETE /workers/scripts/app?force=true', 'DELETE /d1/database/mine']);
-});
-
-test('never takes a failed download for a backup', async () => {
-  for (const download of [{ ok: false, status: 403, text: async () => 'denied' }, { ok: true, status: 200, text: async () => '' }]) {
-    await assert.rejects(fakeAccount({ databases: { 'app-db': 'mine' }, download }).host.backUp('app'), /impossible/);
-  }
 });
 
 test('ships the commit of the approved version, once', () => {
@@ -151,9 +144,9 @@ test('publishes the notes of one version', () => {
 test('releases a version to production without any copy of the database', async () => {
   const folder = await mkdtemp(join(tmpdir(), 'release-'));
   const project = join(folder, 'project');
-  const output = join(project, '.cloudflare/output/v1/workers/default');
-  await mkdir(output, { recursive: true });
-  await writeFile(join(output, 'worker.config.json'), JSON.stringify({ name: 'app', env: { DB: { type: 'd1', name: 'app-db' } } }));
+  const tool = join(folder, 'tool');
+  const build = await buildOf({ name: 'app', env: { DB: { type: 'd1', name: 'app-db' } } });
+  await mkdir(project);
   await writeFile(join(project, 'package.json'), '{\n  "version": "1.0.0"\n}\n');
   await writeFile(join(project, 'CHANGELOG.md'), '## 1.0.0\n\n- First.\n');
   const git = (...args) => execFileSync('git', ['-C', project, '-c', 'user.name=t', '-c', 'user.email=t@example.com', ...args], { encoding: 'utf8' }).trim();
@@ -162,8 +155,12 @@ test('releases a version to production without any copy of the database', async 
   git('commit', '--quiet', '-m', 'release');
 
   // Fake commands and a fake Cloudflare, which write down what they are asked.
-  for (const command of ['npm', 'npx', 'gh']) {
-    await writeFile(join(folder, command), `#!/bin/sh\nprintf '%s\\n' ${command} "$@" >> "$LOG"\n`, { mode: 0o755 });
+  for (const path of ['hosting', 'factory', 'settings.json']) {
+    await cp(fileURLToPath(new URL(`../${path}`, import.meta.url)), join(tool, path), { recursive: true, filter: (from) => !from.includes('node_modules') });
+  }
+  await mkdir(join(tool, 'hosting/node_modules/.bin'), { recursive: true });
+  for (const [command, place] of [['npm', folder], ['npx', folder], ['gh', folder], ['cf', join(tool, 'hosting/node_modules/.bin')]]) {
+    await writeFile(join(place, command), `#!/bin/sh\nprintf '%s\\n' ${command} "$@" >> "$LOG"\n`, { mode: 0o755 });
   }
   await writeFile(join(folder, 'cloudflare.mjs'), `import { appendFileSync } from 'node:fs';
     globalThis.fetch = async (url) => {
@@ -173,20 +170,68 @@ test('releases a version to production without any copy of the database', async 
       return { ok: true, json: async () => ({ success: true, result }) };
     };`);
   const log = join(folder, 'log');
-  const { status, stderr } = spawnSync(process.execPath, ['--import', pathToFileURL(join(folder, 'cloudflare.mjs')).href, fileURLToPath(new URL('deploy.mjs', import.meta.url))], {
-    cwd: project,
+  const { status, stderr } = spawnSync(process.execPath, ['--import', pathToFileURL(join(folder, 'cloudflare.mjs')).href, join(tool, 'hosting/deploy.mjs')], {
+    cwd: folder,
     encoding: 'utf8',
-    env: { ...process.env, ...ENV, PATH: `${folder}:${process.env.PATH}`, LOG: log, TARGET: 'production', GITHUB_REPOSITORY: 'owner/app', GITHUB_TOKEN: 'token', GITHUB_OUTPUT: join(folder, 'output') },
+    env: { ...process.env, ...ENV, PATH: `${folder}:${process.env.PATH}`, LOG: log, STEP: 'deploy', TARGET: 'production', PROJECT: project, BUILD: build, COMMIT: git('rev-parse', 'HEAD'), VERSION: '1.0.0', GITHUB_REPOSITORY: 'owner/app', GITHUB_TOKEN: 'token', GITHUB_OUTPUT: join(folder, 'output') },
   });
   assert.equal(status, 0, stderr);
 
   const lines = (await readFile(log, 'utf8')).trim().split('\n');
   assert.ok(lines.includes('migrations'), 'the database was used');
   assert.ok(!lines.some((line) => line.endsWith('/export')), 'the database was not exported');
+  assert.ok(!lines.includes('npx') && !lines.includes('npm'), 'nothing of the project ran');
   assert.deepEqual(lines.slice(lines.indexOf('gh')), [
     ...['gh', 'release', 'create', 'v1.0.0', '--repo', 'owner/app', '--title', 'Version 1.0.0'],
     ...['--notes', '- First.', '', 'https://app.me.workers.dev', '--target', git('rev-parse', 'HEAD')],
   ]);
+});
+
+test('accepts the settings that only concern the application itself', async () => {
+  const config = {
+    name: 'app',
+    compatibilityDate: '2026-12-17',
+    compatibilityFlags: ['nodejs_compat'],
+    assets: { notFoundHandling: 'single-page-application', runWorkerFirst: ['/api/*'] },
+    observability: { enabled: true, logs: { enabled: true, invocationLogs: false } },
+    triggers: [{ type: 'scheduled', schedule: '17 3 * * *' }],
+    env: { DB: { type: 'd1', name: 'app-db' }, CODE: { type: 'secret' }, HOST: { type: 'text', value: 'a' }, LIST: { type: 'json', value: { a: [1] } } },
+    manifest: { type: 'partial', mainModule: 'index.js', modules: { 'chunks/a.js': { type: 'esm' } } },
+  };
+  assert.deepEqual(await readBuild(await buildOf(config), 'app', 'production'), config);
+});
+
+test('refuses a build made for another target, or that points outside of its folder', async () => {
+  await assert.rejects(readBuild(await buildOf({ name: 'app' }, 'staging'), 'app', 'production'), /config\.buildContext\.mode/);
+  await assert.rejects(readBuild(await buildOf({ name: 'app', env: { DB: { type: 'd1' } } }), 'app', 'production'), /worker\.env\.DB/);
+  await assert.rejects(readBuild(await buildOf({ name: 'app', env: { constructor: { type: 'constructor' } } }), 'app', 'production'), /worker\.env\.constructor/);
+  for (const triggers of [[{ type: 'email', addresses: ['a@example.com'] }], [{ schedule: '* * * * *', worker: 'shop' }], { type: 'scheduled' }]) {
+    await assert.rejects(readBuild(await buildOf({ name: 'app', triggers }), 'app', 'production'), /worker\.triggers/);
+  }
+  const build = await buildOf({ name: 'app' });
+  await symlink('/proc/self/environ', join(build, 'workers/default/bundle/index.js'));
+  await assert.rejects(readBuild(build, 'app', 'production'), /index\.js/);
+});
+
+test('reads the migrations of the commit to ship, and no link', async () => {
+  const project = await mkdtemp(join(tmpdir(), 'migrations-'));
+  const git = (...args) => execFileSync('git', ['-C', project, '-c', 'user.name=t', '-c', 'user.email=t@example.com', ...args], { encoding: 'utf8' }).trim();
+  const commit = () => {
+    git('add', '.');
+    git('commit', '--quiet', '--allow-empty', '-m', 'change');
+    return git('rev-parse', 'HEAD');
+  };
+  git('init', '--quiet');
+  assert.deepEqual(await readdir(await copyMigrations(project, commit())), []);
+  await mkdir(join(project, 'migrations'));
+  await writeFile(join(project, 'migrations/0001_é.sql'), 'CREATE TABLE a;');
+  await writeFile(join(project, 'migrations/notes.md'), '');
+  const first = commit();
+  await symlink('/proc/self/environ', join(project, 'migrations/0002.sql'));
+  await assert.rejects(copyMigrations(project, commit()), /0002\.sql is not an ordinary file/);
+  const folder = await copyMigrations(project, first);
+  assert.deepEqual(await readdir(folder), ['0001_é.sql']);
+  assert.equal(await readFile(join(folder, '0001_é.sql'), 'utf8'), 'CREATE TABLE a;');
 });
 
 test('names an unknown host', () => {
