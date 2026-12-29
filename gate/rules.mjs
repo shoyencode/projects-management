@@ -2,7 +2,9 @@
 
 import { posix } from 'node:path';
 
-const isTest = (path) => path.startsWith('specs/') && path.endsWith('.spec.ts');
+// Everything in specs/ can change what the tests really check, whatever its name: Playwright loads support.js before support.ts.
+const isTest = (path) => path.startsWith('specs/') && path !== 'specs/pending.json';
+const isHelper = (path) => isTest(path) && !path.endsWith('.spec.ts');
 const isCode = (path) => !path.startsWith('specs/') && !path.startsWith('docs/');
 
 /** Patterns of CODEOWNERS: "/folder/", "/file" or "/name*.ext", all from the root of the repository. */
@@ -35,7 +37,7 @@ export function examine({ files, description, pendingBefore, pendingAfter, codeo
     }
   }
   if (paths.some(isTest) && paths.some(isCode)) {
-    refusals.push('This pull request changes acceptance tests along with the code. Make two of them: the tests first, then the code.');
+    refusals.push('This pull request changes acceptance tests along with the code. Every file of specs/ except pending.json counts as a test. Make two of them: the tests first, then the code.');
   }
   const added = pendingAfter.filter((title) => !pendingBefore.includes(title));
   if (added.length > 0 && paths.some(isCode)) {
@@ -43,7 +45,7 @@ export function examine({ files, description, pendingBefore, pendingAfter, codeo
   }
 
   const reserved = reservedFiles(codeowners);
-  const touched = paths.filter((path) => reserved.some((pattern) => posix.matchesGlob(path, pattern)));
+  const touched = paths.filter((path) => isHelper(path) || reserved.some((pattern) => posix.matchesGlob(path, pattern)));
   if (touched.length > 0) sensitive.push(`reserved files (${touched.slice(0, 3).join(', ')}${touched.length > 3 ? '…' : ''})`);
   const lines = files.filter(({ path }) => path !== 'package-lock.json').reduce((total, file) => total + file.lines, 0);
   if (lines > maxLines) sensitive.push(`${lines} changed lines, over the limit of ${maxLines}`);

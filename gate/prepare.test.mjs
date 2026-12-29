@@ -70,6 +70,7 @@ test('refuses broken rules before running anything, and says it once per commit'
 
 test('sees a test that was moved away', async () => {
   assert.equal((await run({ files: [{ filename: 'src/old.ts', previous_filename: 'specs/home.spec.ts' }] })).brief, undefined);
+  assert.match((await run({ files: [{ filename: 'docs/films.ts', previous_filename: 'specs/films.ts' }] })).brief.sensitive[0], /specs\/films\.ts/);
 });
 
 test('only counts the pending titles that the merge would add', async () => {

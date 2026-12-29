@@ -43,7 +43,7 @@ Without a repository, no technical lock stops an agent: these rules are instruct
 |---|---|
 | Outline of a project, start, pause, resume, closing | The owner, in the conversation |
 | Change of the tool: rules, checks, models, hosting, audit method | The owner, in the conversation, then "Approve" |
-| Sensitive code (sign-in, data, money, migrations, dependencies, rules of the agents) and release to production | The owner, with "Approve" in GitHub |
+| Sensitive code (sign-in, data, money, migrations, dependencies, rules of the agents, files shared by the acceptance tests) and release to production | The owner, with "Approve" in GitHub |
 | Deleting an online application or its data | The owner, with a label from their GitHub account |
 | Anything sent, published or paid for outside | The owner, in the conversation |
 | Everything else, staging included | The agents, under the rules of the gate |
