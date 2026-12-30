@@ -23,6 +23,7 @@ async function first(number) {
   const { result, brief } = await prepare(number, {
     ...shared,
     state: env.STATE,
+    hosting: env.HOSTING,
     readAfterMerge: (request) => readAfterMerge({ ...request, ...source }),
   });
   if (brief) await appendFile(env.GITHUB_OUTPUT, `brief=${JSON.stringify(brief)}\n`);

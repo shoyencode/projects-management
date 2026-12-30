@@ -9,7 +9,7 @@ const PENDING = 'specs/pending.json';
 const CONFLICT = 'Conflict with main: bring the branch up to date.';
 
 /** @returns {Promise<{ result: string, brief?: object }>} brief: what the next steps need, if they must run. */
-export async function prepare(number, { github, repository, state, url, readAfterMerge }) {
+export async function prepare(number, { github, repository, state, hosting, url, readAfterMerge }) {
   const here = `repos/${repository}`;
   const pr = github.api('GET', `${here}/pulls/${number}`);
   const sha = pr.head.sha;
@@ -66,8 +66,9 @@ export async function prepare(number, { github, repository, state, url, readAfte
   if (!conditions.autoMerge) sensitive.push('automatic merges are off in this project');
 
   const paths = files.map(({ path }) => path);
-  const targets = paths.some((path) => !/^(docs|specs|\.github|\.claude)\/|\.md$/.test(path)) ? ['staging'] : [];
-  if (paths.includes('package.json')) {
+  const hosted = hosting !== 'none';
+  const targets = hosted && paths.some((path) => !/^(docs|specs|\.github|\.claude)\/|\.md$/.test(path)) ? ['staging'] : [];
+  if (hosted && paths.includes('package.json')) {
     const version = (ref) => JSON.parse(content('package.json', ref)).version;
     if (version(base) !== version(sha)) targets.push('production');
   }

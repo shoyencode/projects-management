@@ -43,7 +43,8 @@ const KEY = 'gate';
 
 /**
  * @param {object} tools    github: signed in as the owner, agents: as the agents' account, host: where applications run.
- * @param {object} request  owner, agentsAccount, name, description, sheetUrl, outline, secrets, variables.
+ * @param {object} request  owner, agentsAccount, name, description, sheetUrl, outline, secrets, variables, hosting ("none" for a
+ *   project without an application: its environments stay, or anyone could create them again without their limit).
  */
 export async function createRepo({ github, agents, host }, request) {
   const { owner, agentsAccount, name } = request;
@@ -88,8 +89,17 @@ export async function createRepo({ github, agents, host }, request) {
     if (!labels.includes(label)) github.api('POST', `repos/${repo}/labels`, { name: label, color, description });
   }
 
+  // The gate reads this variable. It comes before the keys go, so that no merge starts a deployment that cannot work.
+  const hosted = request.hosting !== 'none';
+  if (!hosted) github.variable(repo, 'HOSTING', 'none');
+  else if (github.find(`repos/${repo}/actions/variables/HOSTING`)) github.api('DELETE', `repos/${repo}/actions/variables/HOSTING`);
+
   for (const [environment, secrets] of Object.entries(request.secrets)) {
     createEnvironment(github, repo, environment);
+    if (!hosted && environment !== 'gate') {
+      removeSecrets(github, `repos/${repo}/environments/${environment}/secrets`, Object.keys(secrets));
+      continue;
+    }
     for (const [secret, value] of Object.entries(secrets)) github.secret(repo, environment, secret, value);
   }
   for (const [variable, value] of Object.entries(request.variables)) github.variable(repo, variable, value);
@@ -112,6 +122,7 @@ export async function createRepo({ github, agents, host }, request) {
   const invitation = github.api('PUT', `repos/${repo}/collaborators/${agentsAccount}`);
   if (invitation?.id) agents.api('PATCH', `user/repository_invitations/${invitation.id}`);
 
+  if (!hosted) return { repo };
   github.api('POST', `repos/${repo}/actions/workflows/deploy.yml/dispatches`, { ref: 'main', inputs: { target: 'staging' } });
   return { repo, staging: await host.address(name, 'staging') };
 }
@@ -133,6 +144,12 @@ async function writeTemplate(github, repo, values) {
     parents: [parent],
   });
   github.api('PATCH', `repos/${repo}/git/refs/heads/main`, { sha: commit.sha });
+}
+
+/** Only the keys that the factory gives: another one was put there by the owner. */
+function removeSecrets(github, path, names) {
+  const present = github.api('GET', `${path}?per_page=100`).secrets.map(({ name }) => name);
+  for (const name of names) if (present.includes(name)) github.api('DELETE', `${path}/${name}`);
 }
 
 /** Its secrets can only be read by workflows of the main branch, which agents cannot change alone. */
