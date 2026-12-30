@@ -14,7 +14,7 @@ test('reads the conditions every new project starts with', async () => {
 
 test('never takes missing or unclear conditions for a success', () => {
   for (const text of ['', '{', '[]', '{}', 'null']) assert.throws(() => readConditions(text), /conditions\.json|null/);
-  for (const mistake of [{ commands: [] }, { commands: [' '] }, { commands: 'npm test' }, { maxLines: 0 }, { maxReviews: '3' }, { autoMerge: 'yes' }, { machines: 0 }, { machines: 5 }, { machines: '2' }]) {
+  for (const mistake of [{ commands: [] }, { commands: [' '] }, { commands: 'npm test' }, { maxLines: 0 }, { maxReviews: '3' }, { autoMerge: 'yes' }, { machines: 0 }, { machines: 3 }, { machines: '2' }]) {
     assert.throws(() => readConditions(JSON.stringify({ ...VALID, ...mistake })), /conditions\.json/, JSON.stringify(mistake));
   }
 });

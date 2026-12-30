@@ -17,6 +17,7 @@ export function readConditions(text) {
   if (!positive(maxLines) || !positive(maxReviews) || typeof autoMerge !== 'boolean') {
     throw new Error('conditions.json: "maxLines" and "maxReviews" are numbers, "autoMerge" is true or false.');
   }
-  if (!positive(machines) || machines > 4) throw new Error('conditions.json: "machines" is a number from 1 to 4.');
+  // Each machine lists the tests by itself. Beyond one per device, a file that lists them differently could make some disappear.
+  if (machines !== 1 && machines !== 2) throw new Error('conditions.json: "machines" is 1 or 2.');
   return { commands, maxLines, maxReviews, autoMerge, machines };
 }
