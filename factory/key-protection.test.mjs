@@ -107,6 +107,10 @@ test('never removes the others before main is really there, and tries again afte
   const lost = world({ plants: { gate: open() }, answers: { [`PUT ${GATE}`]: () => { lost.all[PLANTS].gate.policy = ONLY; refused(); } } });
   await lost.run(); // GitHub obeyed, but answered with an error.
   assert.equal(lost.limit(PLANTS, 'gate'), 'branch main');
+  tries = 0;
+  const gate = env([main, star]); // GitHub obeys at the last try, but answers with an error.
+  const late = await report({ plants: { gate }, answers: { [`DELETE ${GATE}/.*`]: () => { tries += 1; if (tries === 3) gate.list = [main]; refused(); } } });
+  assert.match(late.body, /`gate`: limited to `main` again/);
   const deaf = await report({ plants: { gate: env([main, star]) }, answers: { 'DELETE .*': null } });
   assert.match(deaf.body, /`gate`: \*\*not repaired\*\*[^]*still not limited/);
 });

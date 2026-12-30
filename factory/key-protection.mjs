@@ -73,13 +73,14 @@ function limitToMain(github, repo, environment, run) {
 
 async function repair(github, { repo, environment, before }, wait) {
   const where = `${quote(repo)}, environment ${quote(environment)}`;
+  const done = { changed: true, text: `${where}: limited to \`main\` again, and read back.` };
   const run = {};
   let problem;
   for (const pause of [0, 5_000, 60_000]) {
     if (pause) await wait(pause);
     try {
       limitToMain(github, repo, environment, run);
-      return { changed: true, text: `${where}: limited to \`main\` again, and read back.` };
+      return done;
     } catch (error) {
       problem = error;
     }
@@ -88,6 +89,7 @@ async function repair(github, { repo, environment, before }, wait) {
   try {
     now = readLimit(github, repo, environment).open;
   } catch {} // Said as unknown.
+  if (now === null) return done; // GitHub obeyed at the last try, although it answered with an error.
   return { changed: now !== before, text: `${where}: **not repaired**, open to ${now}. ${quote(problem.message)}` };
 }
 
