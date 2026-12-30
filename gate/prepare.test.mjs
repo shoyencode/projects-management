@@ -307,7 +307,7 @@ test('one file that is not named as free brings back every rule', async () => {
     'docs/tool.ts', 'docs/deep/a.md', 'docs/a.md\n', 'README.md', 'CHANGELOG.md', 'my/docs/a.md', '.github/a.md',
     { filename: 'specs/a.spec.ts', previous_filename: 'specs/support.ts', status: 'renamed' },
   ]) {
-    const { brief } = await run({ files: [{ filename: 'specs/home.spec.ts', changes: 500 }, file], testsWithoutApproval: TESTS });
+    const { brief } = await run({ files: [{ filename: 'specs/pending.json', changes: 500 }, file], testsWithoutApproval: TESTS });
     assert.equal(brief.testsAlone, false, JSON.stringify(file));
     assert.match(brief.sensitive.join(), /changed lines/, JSON.stringify(file));
   }
