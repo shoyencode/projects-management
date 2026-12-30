@@ -103,7 +103,7 @@ test('leaves a pull request that changed meanwhile to its own check', async () =
 
 test('reviews the two commits, and merges nothing if the pull request changed during the review', async () => {
   assert.deepEqual((await run()).downloads, [['base', 'abc']]);
-  for (const moved of [{ base: { ref: 'other' } }, { head: { sha: 'new' } }, { state: 'closed' }]) {
+  for (const moved of [{ base: { ref: 'other' } }, { head: { sha: 'new' } }, { state: 'closed' }, { draft: true }]) {
     const left = await run({ moved });
     assert.deepEqual([left.reviewed, left.statuses, left.merges, left.deployments], [1, ['pending'], [], []]);
   }
