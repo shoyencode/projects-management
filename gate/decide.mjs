@@ -3,12 +3,14 @@
 
 import { hasObjected, isApproved, isRobot, lastAnswer, pullRequest, readMission, readReviews, readVerdictsElsewhere } from './pr.mjs';
 
-function writeReview(answer, round, max) {
-  if (answer.verdict === 'ok') return `### Review: nothing to fix\n\n${answer.summary}`;
+function writeReview(answer, sensitive, round, max) {
+  // Said in every review: the owner's approval covers it, even once a later review no longer sees it.
+  const note = sensitive && `\n\nSensitive, so the owner must approve: ${sensitive}`;
+  if (answer.verdict === 'ok') return `### Review: nothing to fix\n\n${answer.summary}${note}`;
   const points = answer.problems.map(
     ({ file, line, problem, proof, fix }, index) => `${index + 1}. **\`${file}:${line}\`**: ${problem}\n   - Proof: ${proof}\n   - Fix: ${fix}`,
   );
-  return `### Review: to fix (${round} of ${max})\n\n${points.join('\n')}`;
+  return `### Review: to fix (${round} of ${max})\n\n${points.join('\n')}${note}`;
 }
 
 export async function decide(brief, { github, reviewer, download, merge, settings, verification, repository, owner, url, key }) {
@@ -45,7 +47,7 @@ export async function decide(brief, { github, reviewer, download, merge, setting
     const extra = round > maxReviews;
     if (extra && !isApproved({ github, repository, number, reviews: before, owner, head: pr.head })) {
       github.api('POST', `${here}/issues/${number}/labels`, { labels: ['blocked'] });
-      return waitForOwner(before, [`${maxReviews} reviews used, allow 1 more`, ...readReasons(before)]);
+      return waitForOwner(before, [...readReasons(before), `${maxReviews} reviews used, allow 1 more`]);
     }
     const answer = await reviewer(
       {
@@ -58,7 +60,7 @@ export async function decide(brief, { github, reviewer, download, merge, setting
     if (answer.quota) return setStatus('pending', 'Claude quota used up: the next follow-up resumes the review.');
     if (answer.error) return setStatus('error', `Review impossible: ${answer.error}`);
     verdict = { verdict: answer.verdict, sensitive: answer.sensitive ? answer.reason || 'data or access' : '', points: answer.problems.length, mission, extra };
-    post(writeReview(answer, round, Math.max(round, maxReviews)), verdict);
+    post(writeReview(answer, verdict.sensitive, round, Math.max(round, maxReviews)), verdict);
   }
   if (verdict.verdict !== 'ok') return setStatus('failure', `To fix: ${verdict.points} point(s). See the pull request.`);
 

@@ -13,9 +13,10 @@ export function pullRequest({ github, repository, number, sha, url, key }) {
   const here = `repos/${repository}`;
   const subject = `${repository}#${number}`;
   return {
-    /** Shown on the commit. It only informs: nobody can merge with it. */
+    /** Shown on the commit. It only informs: nobody can merge with it. GitHub takes 140 characters: the log of the run has the rest. */
     setStatus(state, description) {
-      github.api('POST', `${here}/statuses/${sha}`, { state, context: 'gate', description: description.slice(0, 140), target_url: url });
+      const shown = description.length > 140 ? `${description.slice(0, 121)}… (rest in its log)` : description;
+      github.api('POST', `${here}/statuses/${sha}`, { state, context: 'gate', description: shown, target_url: url });
       return description;
     },
     /** The text may come from a model that read untrusted code: it must not be able to write a marker of its own. */

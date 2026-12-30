@@ -78,6 +78,7 @@ async function run({ brief = {}, verification = 'success', reviews = [], during 
     merges,
     missions,
     downloads,
+    shown: sent('statuses/abc').map(({ description }) => description),
     statuses: sent('statuses/abc').map(({ state }) => state),
     reviews: sent('pulls/7/reviews').map(({ body }) => body),
     labels: sent('issues/7/labels').flatMap(({ labels }) => labels),
@@ -167,8 +168,8 @@ test('past the maximum, an approval of the owner allows one review, of the commi
   assert.deepEqual((await run({ reviews: [...reviews, APPROVAL], during: [{ ...APPROVAL, state: 'CHANGES_REQUESTED' }] })).merges, []);
   // What the approval would also cover is named, even when GitHub still shows an old one.
   const known = [verdict({ verdict: 'fix', sensitive: 'sign-in' }, { sha: 'v' }), ...reviews];
-  assert.match((await run({ reviews: known })).result, /: 3 reviews used, allow 1 more; sign-in$/);
-  assert.match((await run({ reviews: [...known, { ...APPROVAL, state: 'CHANGES_REQUESTED' }, APPROVAL], runs: [] })).result, /^Waiting for the approval of owner again \(new commit or target\): 3 reviews used, allow 1 more; first make the changes they asked for; sign-in$/);
+  assert.match((await run({ reviews: known })).result, /: sign-in; 3 reviews used, allow 1 more$/);
+  assert.match((await run({ reviews: [...known, { ...APPROVAL, state: 'CHANGES_REQUESTED' }, APPROVAL], runs: [] })).result, /^Waiting for the approval of owner again \(new commit or target\): first make the changes they asked for; sign-in; 3 reviews used, allow 1 more$/);
   const last = verdict({ verdict: 'fix' }, { sha: 'w' });
   for (const [answers, runs] of [
     [[{ ...APPROVAL, commit_id: 'w' }], [RUN]],
@@ -232,6 +233,16 @@ test('waits for the owner on a sensitive change, then merges without a second re
   assert.match(before.result, /Waiting for the approval of owner: reserved files/);
   const after = await run({ brief, reviews: [{ user: BOT, body: before.reviews[0] }, APPROVAL] });
   assert.deepEqual([after.reviewed, after.statuses, after.merges.length], [0, ['success'], 1]);
+});
+
+test('never cuts a reason without saying so, and writes the sensitive one in the review', async () => {
+  const long = await run({ brief: { sensitive: ['x'.repeat(200)] } });
+  assert.deepEqual([long.shown[0].length, long.shown[0].slice(-19)], [140, '… (rest in its log)']);
+  assert.match(long.result, /x{200}$/); // Printed in the log of the run.
+  assert.deepEqual((await run({ brief: { sensitive: ['x'] } })).shown, ['Waiting for the approval of owner: x']);
+  for (const answer of [ANSWER, REFUSAL]) {
+    assert.match((await run({ answer: { ...answer, sensitive: true, reason: 'sign-in' } })).reviews[0], /Sensitive, so the owner must approve: sign-in\n/);
+  }
 });
 
 test('asks for the owner when the reviewer finds the change sensitive', async () => {
