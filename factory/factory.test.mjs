@@ -127,6 +127,8 @@ test('pauses, then resumes the open pull requests', async () => {
   const paused = setUp({ github: routes, comments: [LINK] });
   await handle(state('paused'), paused, context);
   assert.deepEqual(paused.github.calls.filter(({ method }) => method !== 'GET').map(({ path, body }) => [path, body]), [['owner/plants/STATE', 'paused']]);
+  // A gate that already read the state goes on: do not promise more.
+  assert.deepEqual(messages(paused, 4), ['Project paused. A change already being checked can still merge, for about 10 minutes. The application stays online.']);
 
   const resumed = setUp({ github: routes, comments: [LINK] });
   await handle(state('active'), resumed, context);

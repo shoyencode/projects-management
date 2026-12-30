@@ -30,7 +30,7 @@ export async function changeState(tools, { repo, state }) {
     github.api('PATCH', `repos/${repo}`, { archived: true });
     return 'Repository archived, read-only. The application and its database stay online.';
   }
-  if (state === 'paused') return 'Project paused: nothing merges any more. The application stays online.';
+  if (state === 'paused') return 'Project paused. A change already being checked can still merge, for about 10 minutes. The application stays online.';
   if (state !== 'active') return `State "${state}" saved.`;
 
   // The gate left the open pull requests alone during the pause: have it look at them again.
