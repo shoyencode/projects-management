@@ -30,12 +30,16 @@ jobs:
     if: needs.prepare.outputs.brief
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    strategy: # A part that fails, or is stopped by the limit, makes the whole job fail: see "decide".
+      matrix:
+        part: ${{ fromJSON(needs.prepare.outputs.brief).parts }}
     permissions:
       contents: read
     cache-mode: none
     env:
       CHROME_PATH: /usr/bin/google-chrome # Already on the runner, as in Claude Code cloud sessions.
       CF_SEND_TELEMETRY: 'false'
+      SPECS_PART: ${{ matrix.part }} # Read by "npm run specs". A project that ignores it runs everything on each machine.
       COMMANDS: ${{ toJSON(fromJSON(needs.prepare.outputs.brief).commands) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

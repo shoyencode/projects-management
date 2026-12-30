@@ -50,6 +50,17 @@ test('a unit test cannot rewrite the acceptance tests before they run', async (t
   assert.equal(await readFile(join(folder, 'specs/pending.json'), 'utf8'), '[]', 'the unit tests ran first');
 });
 
+test('a project runs the part of the acceptance tests that the gate gives it, and all of them otherwise', async () => {
+  const { specs } = JSON.parse((await readTemplate(VALUES)).find((file) => file.path === 'package.json').content).scripts;
+  const workflow = await readFile(new URL('../.github/workflows/project-gate.yml', import.meta.url), 'utf8');
+  const name = workflow.match(/(\w+): \$\{\{ matrix\.part \}\}/)[1];
+  const run = (env) => spawnSync('sh', ['-c', `playwright() { echo "$@"; }; ${specs}`], { env: { PATH: process.env.PATH, ...env }, encoding: 'utf8' }).stdout.trim();
+  assert.equal(run({ [name]: '2/2' }), 'test --shard=2/2');
+  assert.equal(run({}), 'test --shard=1/1');
+  // One part written here by hand would leave the others out, and nothing would fail.
+  assert.match(workflow, /^ {8}part: \$\{\{ fromJSON\(needs\.prepare\.outputs\.brief\)\.parts \}\}$/m);
+});
+
 test('the workflows of a project call files that exist here, under the right names', async () => {
   const files = new Map((await readTemplate(VALUES)).map((file) => [file.path, file.content]));
   const own = (name) => files.get(`.github/workflows/${name}.yml`);
