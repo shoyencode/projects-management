@@ -73,7 +73,7 @@ A chain also says, on a pull request, whether it would have merged it without yo
 
 ## Conditions of success
 
-Every repository has a file `conditions.json`: the commands that must succeed, the number of lines above which you are asked, and whether merges are automatic. To add a condition, ask the coordinator, for example « exige que la page d'accueil de X se charge en moins de 2 secondes ». The change waits for your "Approve".
+Every repository has a file `conditions.json`: the commands that must succeed, the number of lines above which you are asked, whether merges are automatic, and whether the acceptance tests are split between two machines when they take too long. To add a condition, ask the coordinator, for example « exige que la page d'accueil de X se charge en moins de 2 secondes ». The change waits for your "Approve".
 
 An agent can neither get around this file nor make up a result: the gate reads the version on `main`, runs the commands itself, and is the only one to hold the key that can change `main`.
 
