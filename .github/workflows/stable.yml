@@ -27,7 +27,7 @@ jobs:
     concurrency:
       group: key-protection
     runs-on: ubuntu-slim
-    timeout-minutes: 20 # A repair that fails takes about a minute. Stopped halfway, it could leave an environment closed.
+    timeout-minutes: 15 # The most that ubuntu-slim allows. A repair that fails takes about a minute, and one stopped halfway could leave an environment closed.
     permissions:
       contents: read
       issues: write
