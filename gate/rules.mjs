@@ -67,13 +67,13 @@ export function forbiddenFiles(files) {
 }
 
 /**
- * Whether a change holds nothing but acceptance tests, their list, their test data and ordinary documents. It names what
- * is free, never what is locked: a new specs/support.js, or a file that nobody thought of, is not free.
+ * Whether a change holds acceptance tests, their list or their test data, and nothing else but ordinary documents. It
+ * names what is free, never what is locked: a new specs/support.js, or a file that nobody thought of, is not free.
  */
 export function onlyTests(files) {
   const free = /^(specs\/([^/]+\.spec\.ts|pending\.json|fixtures\/github\.json)|docs\/[^/]+\.md)$/;
   const locked = /^docs\/(SECURITY|PRODUCT|LEARNINGS|GITHUB_KEY)\.md$/i;
-  return files.length > 0 && files.every(({ path }) => free.test(path) && !locked.test(path) && !isRule(path));
+  return files.some(({ path }) => path.startsWith('specs/')) && files.every(({ path }) => free.test(path) && !locked.test(path) && !isRule(path));
 }
 
 function section(description, title) {

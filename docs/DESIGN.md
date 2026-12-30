@@ -64,9 +64,9 @@ For code, GitHub only counts an "Approve" from the owner's account. It comes fro
 
 What is lost: only the review stands between an agent and the checks themselves (`scripts/`, `package.json`), the outline, the licence, the dependencies and the most sensitive code. A file such as `.ignore` can also hide others from the search of the reviewer (issue 87). A check weakened once stays weak for every later change. Do not list a project with users, personal data or money.
 
-**Tests without approval.** On December 30, 2026, the owner chose that changes of tests alone no longer wait in Project Monitor, which only they read (`testsWithoutApproval`, in this repository too). Free: `specs/*.spec.ts`, `specs/pending.json`, `specs/fixtures/github.json`, and `docs/*.md` except `SECURITY`, `PRODUCT`, `LEARNINGS`, `GITHUB_KEY` and the rules of the agents. A single other file brings every rule back. Neither the size of the change nor a subject that the reviewer finds sensitive makes it wait. A deleted or renamed test, a file that its `CODEOWNERS` reserves, "Request changes", `autoMerge: false` and a fourth review still do.
+**Tests without approval.** On December 30, 2026, the owner chose that changes of tests alone no longer wait in Project Monitor, which only they read (`testsWithoutApproval`, in this repository too). Free: `specs/*.spec.ts`, `specs/pending.json`, `specs/fixtures/github.json`, and with them `docs/*.md`, except `SECURITY`, `PRODUCT`, `LEARNINGS`, `GITHUB_KEY` and the rules of the agents. A single other file, or documents alone, bring every rule back. Neither the size of the change nor a subject that the reviewer finds sensitive makes it wait. A deleted or renamed test, a file that its `CODEOWNERS` reserves, "Request changes", `autoMerge: false` and a fourth review still do.
 
-What is lost: a test made weaker under the same title, or test data that hides a mistake, is stopped by the review only. A wrong figure can then reach the owner's screen.
+What is lost: a test made weaker under the same title, an existing test listed again in `specs/pending.json`, or test data that hides a mistake, is stopped by the review only. A wrong figure can then reach the owner's screen.
 
 ## From a request to production
 

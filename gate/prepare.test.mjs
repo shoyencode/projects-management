@@ -307,10 +307,12 @@ test('one file that is not named as free brings back every rule', async () => {
     'docs/tool.ts', 'docs/deep/a.md', 'docs/a.md\n', 'README.md', 'CHANGELOG.md', 'my/docs/a.md', '.github/a.md',
     { filename: 'specs/a.spec.ts', previous_filename: 'specs/support.ts', status: 'renamed' },
   ]) {
-    const { brief } = await run({ files: [{ filename: 'docs/DESIGN.md', changes: 500 }, file], testsWithoutApproval: TESTS });
+    const { brief } = await run({ files: [{ filename: 'specs/home.spec.ts', changes: 500 }, file], testsWithoutApproval: TESTS });
     assert.equal(brief.testsAlone, false, JSON.stringify(file));
     assert.match(brief.sensitive.join(), /changed lines/, JSON.stringify(file));
   }
+  // Documents alone are not tests.
+  assert.match((await run({ files: [{ filename: 'docs/DECISIONS.md', changes: 900 }], testsWithoutApproval: TESTS })).brief.sensitive.join(), /900 changed lines/);
   // Nor does it let tests change along with the code.
   assert.equal((await run({ files: [...FREE, 'src/App.tsx'], testsWithoutApproval: TESTS })).brief, undefined);
 });
