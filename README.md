@@ -81,7 +81,7 @@ An agent can neither get around this file nor make up a result: the gate reads t
 
 ## Deleting an application
 
-Add the label `delete-app` to the sheet of the project yourself. The factory deletes the application and its databases, test site included, **without keeping a copy**.
+Add the label `delete-app` to the sheet of the project yourself. The factory deletes the application and its databases, test site included, **without keeping a copy**. If it fails, remove the label, then add it back: "Re-run" in GitHub is refused.
 
 For 7 days, Cloudflare can [bring a deleted database back](https://developers.cloudflare.com/api/resources/d1/subresources/database/methods/undelete/), with the id that the factory writes in the sheet. After that, the data is lost for good. To keep it, [export it](https://developers.cloudflare.com/d1/best-practices/import-export-data/) before adding the label, and never store it in a repository.
 
