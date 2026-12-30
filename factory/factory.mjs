@@ -24,7 +24,7 @@ export function readRequest(body) {
   }
   if (!description || description.length > 200) throw new Error('The line "Description: …" is missing, with 200 characters at most.');
   // Optional, so a line that is not understood must stop here: ignored, it would give the key of the host.
-  const hosting = body.match(/^[^a-z\n]*hosting\b(.*)$/im)?.[1];
+  const hosting = body.match(/^[^a-z\n]*hosting(?![a-z])(.*)$/im)?.[1];
   if (hosting !== undefined && !/^[\s*`]*:[\s*`]*none[\s*`]*$/i.test(hosting)) {
     throw new Error('The line "Hosting: …" can only say "none". Leave it out for a project with an application.');
   }

@@ -64,7 +64,7 @@ test('only takes "none" as a hosting', () => {
   // projects/main.md shows the line between backquotes.
   for (const line of ['Hosting: none', '- **Hosting**: None', '`Hosting: none`', '+ Hosting: none', '4. Hosting: `none`\r\n']) assert.equal(read(line)(), 'none', line);
   // Ignored, one of these would give the key of the host without a word.
-  for (const line of ['Hosting: nothing', 'Hosting: cloudflare', 'Hosting: none for now', 'Hosting:', 'Hosting none', '`Hosting` = none']) assert.throws(read(line), /can only say "none"/, line);
+  for (const line of ['Hosting: nothing', 'Hosting: cloudflare', 'Hosting: none for now', 'Hosting:', 'Hosting none', '`Hosting` = none', '_Hosting_: none', '__Hosting__: none']) assert.throws(read(line), /can only say "none"/, line);
   assert.equal(read('It needs no hosting: none at all')(), undefined);
 });
 
