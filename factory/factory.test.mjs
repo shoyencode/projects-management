@@ -60,8 +60,12 @@ test('reads a request, whatever the Markdown around it', () => {
 });
 
 test('only takes "none" as a hosting', () => {
-  assert.equal(readRequest(`${request.issue.body}\n- **Hosting**: None`).hosting, 'none');
-  for (const value of ['nothing', 'cloudflare', 'none for now']) assert.throws(() => readRequest(`${request.issue.body}\nHosting: ${value}`), /can only say "none"/);
+  const read = (line) => () => readRequest(`${request.issue.body}\n${line}`).hosting;
+  // projects/main.md shows the line between backquotes.
+  for (const line of ['Hosting: none', '- **Hosting**: None', '`Hosting: none`', '+ Hosting: none', '4. Hosting: `none`\r\n']) assert.equal(read(line)(), 'none', line);
+  // Ignored, one of these would give the key of the host without a word.
+  for (const line of ['Hosting: nothing', 'Hosting: cloudflare', 'Hosting: none for now', 'Hosting:', 'Hosting none', '`Hosting` = none']) assert.throws(read(line), /can only say "none"/, line);
+  assert.equal(read('It needs no hosting: none at all')(), undefined);
 });
 
 test('keeps the validated outline only', () => {

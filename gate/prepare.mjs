@@ -66,9 +66,8 @@ export async function prepare(number, { github, repository, state, hosting, url,
   if (!conditions.autoMerge) sensitive.push('automatic merges are off in this project');
 
   const paths = files.map(({ path }) => path);
-  const hosted = hosting !== 'none';
-  const targets = hosted && paths.some((path) => !/^(docs|specs|\.github|\.claude)\/|\.md$/.test(path)) ? ['staging'] : [];
-  if (hosted && paths.includes('package.json')) {
+  const targets = paths.some((path) => !/^(docs|specs|\.github|\.claude)\/|\.md$/.test(path)) ? ['staging'] : [];
+  if (paths.includes('package.json')) {
     const version = (ref) => JSON.parse(content('package.json', ref)).version;
     if (version(base) !== version(sha)) targets.push('production');
   }
@@ -77,6 +76,6 @@ export async function prepare(number, { github, repository, state, hosting, url,
   setStatus('pending', 'Checking the conditions.');
   return {
     result: 'Rules respected.',
-    brief: { number, sha, base, commands: conditions.commands, parts, maxReviews: conditions.maxReviews, sensitive, targets },
+    brief: { number, sha, base, commands: conditions.commands, parts, maxReviews: conditions.maxReviews, sensitive, targets: hosting === 'none' ? [] : targets },
   };
 }

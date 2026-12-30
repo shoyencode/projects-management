@@ -216,11 +216,13 @@ test('only deploys what changes the application, and ships a new version', async
   assert.deepEqual((await run({ files: ['package.json', 'CHANGELOG.md'], ...versions })).brief.targets, ['staging', 'production']);
 });
 
-test('starts no deployment for a project without hosting, even one that has no package.json', async () => {
+test('starts no deployment for a project without hosting, and reads its package.json as before', async () => {
   const versions = { main: { 'package.json': { version: '1.0.0' } }, branch: { 'package.json': { version: '1.1.0' } } };
-  for (const change of [{}, { files: ['package.json'], ...versions }, { files: ['package.json'], main: versions.main }]) {
+  for (const change of [{}, { files: ['package.json'], ...versions }]) {
     assert.deepEqual((await run({ ...change, hosting: 'none' })).brief.targets, []);
   }
+  // Removed, it would block the gate for good once the hosting is given back.
+  await assert.rejects(run({ files: ['package.json'], main: versions.main, hosting: 'none' }), SyntaxError);
   // The variable of a project that has none reaches the gate empty.
   for (const hosting of [undefined, '']) assert.deepEqual((await run({ files: ['package.json'], ...versions, hosting })).brief.targets, ['staging', 'production']);
 });
