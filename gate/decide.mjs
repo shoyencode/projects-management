@@ -60,7 +60,7 @@ export async function decide(brief, { github, reviewer, download, merge, setting
 
   // 3. Merge exactly what was checked, if it is still what the pull request asks for.
   const now = github.api('GET', `${here}/pulls/${number}`);
-  if (now.state !== 'open' || now.head.sha !== sha || now.base?.ref !== 'main') return setStatus('pending', 'The pull request changed meanwhile: not merged.');
+  if (now.state !== 'open' || now.draft || now.head.sha !== sha || now.base?.ref !== 'main') return setStatus('pending', 'The pull request changed meanwhile: not merged.');
   // If main moved on meanwhile, check again on top of it.
   const mention = pr.body?.match(/^(?:closes|refs) #\d+/im)?.[0] ?? '';
   const start = (workflow, inputs) => github.api('POST', `${here}/actions/workflows/${workflow}/dispatches`, { ref: 'main', inputs });
