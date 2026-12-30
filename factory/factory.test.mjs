@@ -121,6 +121,8 @@ test('takes the hosting away from an existing project: the gate knows first, and
   await handle(withoutHosting, run, context);
   const actions = run.github.actions();
   assert.deepEqual(actions.filter((action) => action.includes('/secrets/')), [`DELETE ${ENVIRONMENTS}/staging/secrets/HOST`]);
+  // The application is not removed: the sheet must not say that nothing is online.
+  assert.match(messages(run, 4)[0], /An application already online stays there, without updates/);
   assert.ok(actions.indexOf('VARIABLE owner/plants/HOSTING') < actions.indexOf(`DELETE ${ENVIRONMENTS}/staging/secrets/HOST`));
 });
 

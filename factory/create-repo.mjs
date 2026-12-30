@@ -89,7 +89,7 @@ export async function createRepo({ github, agents, host }, request) {
     if (!labels.includes(label)) github.api('POST', `repos/${repo}/labels`, { name: label, color, description });
   }
 
-  // The gate reads this variable. It comes before the keys go, so that no merge starts a deployment that cannot work.
+  // The gate reads this variable. It comes before the keys go: only a check that began earlier can still start a deployment, which then fails.
   const hosted = request.hosting !== 'none';
   if (!hosted) github.variable(repo, 'HOSTING', 'none');
   else if (github.find(`repos/${repo}/actions/variables/HOSTING`)) github.api('DELETE', `repos/${repo}/actions/variables/HOSTING`);

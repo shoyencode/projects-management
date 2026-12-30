@@ -8,7 +8,7 @@ import { createRepo } from './create-repo.mjs';
 import { connect } from './github.mjs';
 import { STATES, changeState, deleteApp } from './project-state.mjs';
 
-const NO_HOSTING = 'No hosting: nothing is put online, and the repository holds no key of the host.';
+const NO_HOSTING = 'No hosting: merges put nothing online, and the repository holds no key of the host. An application already online stays there, without updates.';
 const MARKER = /<!-- factory: (\{.*?\}) -->/;
 
 /** Reads "Name: value" lines, whatever the Markdown around them. */
