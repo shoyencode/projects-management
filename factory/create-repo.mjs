@@ -43,8 +43,8 @@ const KEY = 'gate';
 
 /**
  * @param {object} tools    github: signed in as the owner, agents: as the agents' account, host: where applications run.
- * @param {object} request  owner, agentsAccount, name, description, sheetUrl, outline, secrets, variables, hosting ("none" for a
- *   project without an application: its environments stay, or anyone could create them again without their limit).
+ * @param {object} request  owner, agentsAccount, name, description, sheetUrl, outline, secrets, variables, byOwner (who asks),
+ *   hosting ("none" without an application: the environments stay, or anyone could create them again without their limit).
  */
 export async function createRepo({ github, agents, host }, request) {
   const { owner, agentsAccount, name } = request;
@@ -92,7 +92,11 @@ export async function createRepo({ github, agents, host }, request) {
   // The gate reads this variable. It comes before the keys go: only a check that began earlier can still start a deployment, which then fails.
   const hosted = request.hosting !== 'none';
   if (!hosted) github.variable(repo, 'HOSTING', 'none');
-  else if (github.find(`repos/${repo}/actions/variables/HOSTING`)) github.api('DELETE', `repos/${repo}/actions/variables/HOSTING`);
+  else if (github.find(`repos/${repo}/actions/variables/HOSTING`)) {
+    // A version approved without hosting could then go online: that is a first release, so the owner's own choice.
+    if (!request.byOwner) throw new Error('This project has no hosting. Only the owner can give it one: put the line "Hosting: none" back, or let the owner add the label.');
+    github.api('DELETE', `repos/${repo}/actions/variables/HOSTING`);
+  }
 
   for (const [environment, secrets] of Object.entries(request.secrets)) {
     createEnvironment(github, repo, environment);

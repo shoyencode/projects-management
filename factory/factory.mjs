@@ -58,6 +58,7 @@ export async function handle(event, tools, context) {
     const { repo, staging } = await createRepo(tools, {
       ...context.creation,
       ...request,
+      byOwner: event.sender?.login === context.creation.owner,
       sheetUrl: `https://github.com/${context.repository}/issues/${request.sheet}`,
       outline: readOutline(sheet.body ?? ''),
     });

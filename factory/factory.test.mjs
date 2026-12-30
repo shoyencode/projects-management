@@ -130,9 +130,15 @@ test('takes the hosting away from an existing project: the gate knows first, and
   assert.ok(actions.indexOf('VARIABLE owner/plants/HOSTING') < actions.indexOf(`DELETE ${ENVIRONMENTS}/staging/secrets/HOST`));
 });
 
-test('gives the hosting back when the line is gone', async () => {
-  const run = setUp({ github: { ...EXISTING, [`GET ${REPO}/actions/variables/HOSTING`]: { value: 'none' } } });
-  await handle(request, run, context);
+test('gives the hosting back when the line is gone, to the owner only', async () => {
+  const github = { ...EXISTING, [`GET ${REPO}/actions/variables/HOSTING`]: { value: 'none' } };
+  for (const sender of [undefined, { login: 'agents' }]) {
+    const refused = setUp({ github });
+    await assert.rejects(handle({ ...request, sender }, refused, context), /Only the owner/);
+    assert.doesNotMatch(refused.github.actions().join(), /HOSTING|SECRET|deploy\.yml/);
+  }
+  const run = setUp({ github });
+  await handle({ ...request, sender: { login: 'owner' } }, run, context);
   const actions = run.github.actions();
   assert.ok(actions.includes(`DELETE ${REPO}/actions/variables/HOSTING`));
   assert.ok(actions.includes('SECRET owner/plants/staging/HOST'));
