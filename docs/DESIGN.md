@@ -54,7 +54,7 @@ For code, GitHub only counts an "Approve" from the owner's account. It comes fro
 - a click approves one exact commit, and the checks and rules stay the same. If `main` is then merged into the branch, GitHub moves the approval to the new commit (seen on December 29, 2026). The gate of a project refuses it and asks again. On this tool GitHub merges without a new click. This is accepted for a merge without conflict, which leaves the approved change as it was. After a conflict or an edit by hand, the agents dismiss the approval and ask for a new click: this is an instruction. GitHub cancelled the approval when a merge also changed a file, seen once, but it does not document how it compares, and a moved or reindented line may escape it. A commit that the owner refused in GitHub cannot be approved by a click;
 - its token is weaker than the one of the factory, and only `main` can use it;
 - GitHub writes to the owner without going through an agent. The email often comes after the merge: it helps to undo, not to prevent;
-- at most 40 clicks in 24 hours, refused ones included: the owner gave about 28 approvals on the busiest day. The run, the notice and the review in the pull request keep the record. Agents can delete the run, not the two others.
+- at most 100 clicks in 24 hours, refused ones included, until the owner answers the review of January 13, 2027. The first limit, 40, stopped a click of the owner on December 30, 2026. The busiest 24 hours had 75 approvals: 100 leaves room above that, and is not a measure of what is safe. The run, the notice and the review in the pull request keep the record. Agents can delete the run, not the two others.
 
 ## From a request to production
 
