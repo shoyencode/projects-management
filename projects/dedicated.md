@@ -50,7 +50,7 @@ It is written in the memory of the Project, file `state.md`. Without this file, 
 - If no mission is ready any more, prepare the next ones from the outline, or as the section "Product owner" says if it applies. When everything in it is done or blocked, send `[DECISION]` with what is blocked, 3 proposals at most and your recommendation.
 - After a quota cut, pick up where you were.
 
-**With a repository.** The missions are issues of the repository, with the label `proposal`, `ready`, `in-progress` or `blocked`. The file `CLAUDE.md` of the repository gives the working rules, which every thread follows. Start with a mission that writes the acceptance tests of the first features. Every thread watches its pull request until the merge, and a version until it is in production. A mission is done when the gate has merged its pull request, never before.
+**With a repository.** The missions are issues of the repository, with the label `proposal`, `ready`, `in-progress` or `blocked`. The file `CLAUDE.md` of the repository gives the working rules, which every thread follows. Start with a mission that writes the acceptance tests of the first features. Every thread watches its pull request until the merge, and a version of a project with hosting until it is in production. A mission is done when the gate has merged its pull request, never before.
 
 **Without a repository.** The list of missions is in memory, in `missions.md`. The deliverables go to the Context tab. A mission is done when a second thread, which did not produce the deliverable, has checked every criterion and given its proofs. After 3 rounds without an agreement, it is blocked.
 
