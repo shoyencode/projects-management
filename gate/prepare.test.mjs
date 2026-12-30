@@ -246,7 +246,7 @@ test('a project of the list waits for nothing that holds the others back', async
   ]) {
     assert.deepEqual((await run({ ...change, withoutApproval: ALONE })).brief.sensitive, []);
     // Another project, or a name that only looks like it.
-    for (const withoutApproval of [undefined, [], ['owner/other', 'owner/app2', 'other/app', 'owner/APP']]) {
+    for (const withoutApproval of [undefined, [], ['owner/other', 'owner/app2', 'owner/ap', 'other/app', 'owner/APP']]) {
       assert.match((await run({ ...change, withoutApproval })).brief.sensitive.join(), reason);
     }
   }

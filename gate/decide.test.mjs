@@ -320,7 +320,7 @@ test('a project of the list merges once green, even sensitive, and says that it 
   assert.deepEqual([done.reviewed, done.statuses, done.merges.length], [1, ['success'], 1]);
   assert.match(done.reviews[0], /Sensitive, but this project merges without approval: sign-in\n/);
   // The others wait, whatever the list names.
-  for (const withoutApproval of [undefined, [], ['owner/other', 'owner/app2', 'other/app', 'owner/APP']]) {
+  for (const withoutApproval of [undefined, [], ['owner/other', 'owner/app2', 'owner/ap', 'other/app', 'owner/APP']]) {
     const held = await run({ withoutApproval, answer, reviews: [old] });
     assert.deepEqual([held.statuses, held.merges], [['pending'], []]);
     assert.match(held.result, /^Waiting for the approval of owner: money; sign-in$/);

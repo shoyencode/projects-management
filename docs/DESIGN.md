@@ -60,9 +60,9 @@ For code, GitHub only counts an "Approve" from the owner's account. It comes fro
 **A project without approval.** On December 30, 2026, the owner asked that nothing in Pendula waits for them, except its published versions. The list `withoutApproval` is in this repository, so a project cannot add itself. For a project of the list:
 - what would wait merges once the checks and the review are green: reserved files, outline, deleted test, long change, subject that the reviewer finds sensitive. "Request changes" of the owner, `autoMerge: false` and a version that goes to production still wait;
 - after 3 reviews that asked for a fix, the work stops: it starts again as a smaller mission;
-- the gate refuses any change to `.github/`, `.mcp.json`, `conditions.json`, `docs/LEARNINGS.md`, and `.claude/`, `CLAUDE.md` or `AGENTS.md` in any folder. Only a workflow of `main` reaches a key. The rest is obeyed or started by agents whose account reaches every project. To change one of these files, take the project off the list, then put it back: its `CODEOWNERS` counts again meanwhile.
+- the gate refuses any change to `.github/`, `.mcp.json`, `conditions.json`, `docs/LEARNINGS.md`, and `.claude/`, `CLAUDE.md` or `AGENTS.md` in any folder. Only a workflow of `main` reaches a key. The rest is obeyed or started by agents whose account reaches every project. To change one of these files, take the project off the list, then put it back: its `CODEOWNERS` counts again meanwhile. A check that began before still merges: to stop one at once, choose "Request changes".
 
-What is lost: only the review stands between an agent and the checks themselves (`scripts/`, `package.json`), the outline, the dependencies and the most sensitive code. A check weakened once stays weak for every later change. Do not list a project with users, personal data or money.
+What is lost: only the review stands between an agent and the checks themselves (`scripts/`, `package.json`), the outline, the licence, the dependencies and the most sensitive code. A file such as `.ignore` can also hide others from the search of the reviewer (issue 87). A check weakened once stays weak for every later change. Do not list a project with users, personal data or money.
 
 ## From a request to production
 
