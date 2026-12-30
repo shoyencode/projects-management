@@ -22,7 +22,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.FACTORY_TOKEN }} # A ruleset only lets the owner move this tag.
 
-  # Are the keys still for main only? It changes no setting, and writes an issue if not.
+  # Are the keys still for main only? It puts the limit of an environment back by itself, and writes an issue first.
   keys:
     concurrency:
       group: key-protection
