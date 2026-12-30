@@ -100,7 +100,7 @@ function isMainProtected(rules, isTool) {
     && asked.require_code_owner_review && asked.dismiss_stale_reviews_on_push);
 }
 
-/** Adds the gaps of one repository. "short": may be a short failure, or a project being created. "keys": may have been read. Reads only. */
+/** Adds the gaps of one repository. "short": may be a short failure. "young": normal in a project being created. "keys": may have been read. Reads only. */
 function inspect(github, { repo, isTool, archived }, { gaps, seen }) {
   const add = (what, text, more) => gaps.push({ repo, id: `${repo} ${what}`, text: `${quote(repo)}, ${what}: ${text}`, ...more });
   const attempt = (what, read) => {
@@ -119,7 +119,7 @@ function inspect(github, { repo, isTool, archived }, { gaps, seen }) {
       const { open, path } = limit;
       if (!open) return seen.push(`${repo} ${environment}: main only, ${readKeys(github, `${path}/secrets`).length} keys`);
       // Perhaps closed on purpose, and no key can be read: told once.
-      if (open === 'nothing') return add(what, 'open to nothing, so no workflow can use its keys. Told once, because it may be on purpose.', { once: true, short: true });
+      if (open === 'nothing') return add(what, 'open to nothing, so no workflow can use its keys. Told once, because it may be on purpose.', { once: true, young: true });
       const text = `open to ${open}, instead of \`main\` only.`;
       try {
         const keys = readKeys(github, `${path}/secrets`);
@@ -155,7 +155,7 @@ function inspect(github, { repo, isTool, archived }, { gaps, seen }) {
     if (keys.length) add('keys outside any environment', `every branch can read ${quoteAll(keys)}. Only reported.`, { keys });
   });
   attempt('protection of `main`', () => {
-    if (!isMainProtected(github.api('GET', `repos/${repo}/rules/branches/main`), isTool)) add('protection of `main`', 'no longer as it should be. Only reported.', { short: true });
+    if (!isMainProtected(github.api('GET', `repos/${repo}/rules/branches/main`), isTool)) add('protection of `main`', 'no longer as it should be. Only reported.', { young: true });
   });
 }
 
@@ -198,8 +198,7 @@ export async function protect({ github, local, tool, wait, log }, url) {
   if (before.size) {
     // A short failure of GitHub, or a project that the factory is creating right now, is no gap: it must be seen twice.
     const first = gaps;
-    // Without the list of the projects, the first look says nothing of the ones it left out.
-    const reached = before.has('projects') ? places.map(({ repo }) => repo) : null;
+    const reached = places.map(({ repo }) => repo);
     await wait(60_000);
     ({ places, gaps, seen } = look(github, tool));
     // But a key that was open may have been read, whatever the second look says. And no second look, no proof that it is gone.
@@ -208,7 +207,13 @@ export async function protect({ github, local, tool, wait, log }, url) {
     const kept = first.filter(({ id, repo = id, keys = [] }) => !looked.has(repo) || keys.some((key) => !named.has(`${id} ${key}`)))
       .map(({ id, text, keys }) => ({ id, keys, text: `${text} One minute later, this was no longer all seen.` }));
     const told = new Set(kept.map(({ id }) => id));
-    gaps = [...kept, ...gaps.filter(({ repo, id, short }) => !short || (before.has(id) && !told.has(id)) || (repo && reached && !reached.includes(repo)))];
+    gaps = [...kept, ...gaps.filter(({ repo, id, short, young }) => {
+      if (!short && !young) return true;
+      if (told.has(id)) return false;
+      if (before.has(id)) return true;
+      // Seen once. A place that the first look did not reach is being created, unless the list of the projects had failed.
+      return repo && !reached.includes(repo) ? before.has('projects') : young;
+    })];
   }
   log(`Looked at: ${quoteAll(places.map(({ repo }) => repo))}`);
   log(seen.map((each) => `- ${quote(each)}`).join('\n')); // What is healthy too: silence would prove nothing.

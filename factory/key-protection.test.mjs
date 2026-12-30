@@ -72,9 +72,17 @@ test('says nothing when every key is for main only, or when a gap is seen only o
   const late = await report({ answers: { 'GET user/repos.*': () => (look === 1 ? refused() : [project]), [`GET repos/${PLANTS}/rules/branches/main`]: [] }, wait: () => { look = 2; } });
   assert.match(late.body, /plants`, protection of `main`: no longer/);
   // A project created between the two looks, whose rules are not there yet.
+  const second = { [`GET repos/${TOOL}/actions/secrets.*`]: failing(1), [`GET repos/${PLANTS}/rules/branches/main`]: () => (look === 2 ? [] : [{ type: 'update' }]) };
+  const other = { ...project, full_name: TOOL.replace('tool', 'other') };
   look = 1;
-  const born = world({ answers: { [`GET repos/${TOOL}/actions/secrets.*`]: failing(1), [`GET repos/${PLANTS}/rules/branches/main`]: () => (look === 2 ? [] : [{ type: 'update' }]) }, wait: () => { look = 2; born.all[PLANTS].gate = env([]); } });
+  const born = world({ answers: { ...second, [`GET repos/${other.full_name}/rules/branches/main`]: [{ type: 'update' }], 'GET user/repos.*': () => (look === 1 ? [other] : [other, project]) }, wait: () => { look = 2; born.all[PLANTS].gate = env([]); } });
+  born.all[other.full_name] = { gate: env(), staging: env(), production: env() };
   assert.equal(await born.run(), true);
+  // One that was healthy at the first look is not being created: what it lost since counts.
+  look = 1;
+  const lost = world({ answers: { ...second, [`GET repos/${TOOL}/rules/branches/main`]: () => (look === 2 ? [] : [TOOL_RULE]) }, wait: () => { look = 2; lost.all[PLANTS].gate = env([]); } });
+  assert.equal(await lost.run(), false);
+  assert.match(lost.issues[0].body, /tool`, protection of `main`[^]*`gate`: open to nothing[^]*plants`, protection of `main`/);
   assert.deepEqual([here.actions(), twice.actions(), born.actions()], [[], [], []]);
 });
 
