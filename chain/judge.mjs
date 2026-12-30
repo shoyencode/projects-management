@@ -1,5 +1,6 @@
 // Asks Claude what a change of this repository does, then says what the chain would decide. It can only add a wait.
 
+import { copyTree } from '../gate/copy.mjs';
 import { review } from '../gate/review.mjs';
 
 export const SUBJECTS = {
@@ -22,9 +23,9 @@ const SCHEMA = object({
 });
 
 /** @returns {Promise<object>} the answer, or { quota } or { error }. */
-export function judge({ git, tree, diff, points, description }, settings, ask = review) {
+export async function judge({ git, tree, diff, points, description }, settings, ask = review) {
   const mission = points.length > 0 ? points.map((point, index) => `${index + 1}. ${point}`).join('\n') : 'No line to clear.';
-  const archive = git('archive', '--format=tar.gz', '--prefix=code/', tree);
+  const archive = await copyTree(git('rev-parse', '--path-format=absolute', '--git-common-dir').toString().trim(), tree);
   return ask({ archive, diff, mission, description }, settings, { prompt: new URL('judge.md', import.meta.url), schema: SCHEMA });
 }
 

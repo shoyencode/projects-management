@@ -10,6 +10,7 @@ const pr = (changes) => ({
   description: DESCRIPTION,
   pendingBefore: [],
   pendingAfter: [],
+  testsBefore: [],
   tests: [],
   codeowners: CODEOWNERS,
   robot: false,
@@ -60,8 +61,55 @@ test('treats every file of specs/ but the waiting list as a test, which waits fo
     for (const code of ['src/App.tsx', 'worker/api.ts', 'package.json']) assert.match(examine(pr({ files: files(path, code) })).refusals[0], /Make two of them/, path);
     assert.deepEqual(examine(pr({ files: files(path, 'specs/a.spec.ts') })), { refusals: [], sensitive: [`reserved files (${path})`] });
   }
-  const ordinary = [['specs/a.spec.ts', 'specs/pending.json', 'docs/PRODUCT.md'], ['src/App.tsx', 'specs/pending.json']];
+  const ordinary = [['specs/a.spec.ts', 'specs/pending.json', 'docs/DECISIONS.md'], ['src/App.tsx', 'specs/pending.json']];
   for (const paths of ordinary) assert.deepEqual(examine(pr({ files: files(...paths) })), { refusals: [], sensitive: [] });
+});
+
+test('asks for the owner when the outline or the rules of the agents change, in every project', async () => {
+  const codeowners = (await readTemplate({ name: 'a', description: 'a', owner: 'owner', outline: 'a' })).find(({ path }) => path === '.github/CODEOWNERS').content;
+  const waits = (path) => examine(pr({ files: files(path), codeowners })).sensitive.length > 0;
+  for (const path of ['docs/PRODUCT.md', 'CLAUDE.md', 'src/CLAUDE.md', 'src/pages/CLAUDE.local.md', 'AGENTS.md', 'worker/agents.md', 'src/.claude/skills/a/SKILL.md', 'src/.claude']) assert.ok(waits(path), path);
+  for (const path of ['docs/LEARNINGS.md', 'docs/DECISIONS.md', 'README.md', 'src/PRODUCT.md', 'src/claude.ts', 'docs/ABOUT-CLAUDE.md', 'specs/home.spec.ts', 'specs/pending.json']) assert.ok(!waits(path), path);
+});
+
+test('asks for the owner when an acceptance test is gone, not when one is added, changed or moved', () => {
+  const home = "import { test } from './support';\ntest('Shows', async () => {});\n\ntest(\"Says it's empty\", async () => {});\n";
+  const examined = (after, before = { 'specs/home.spec.ts': home }) => {
+    const [testsBefore, tests] = [before, after].map((side) => Object.entries(side).map(([path, content]) => ({ path, content })));
+    return examine(pr({ files: files('specs/home.spec.ts'), testsBefore, tests })).sensitive;
+  };
+  const gone = {
+    'file deleted': {},
+    'moved where Playwright does not look': { 'specs/node_modules/home.spec.ts': home },
+    'kept under a name that is not run': { 'specs/home.ts': home },
+    'one test deleted': { 'specs/home.spec.ts': home.replace(/test\("Says.*/, '') },
+    'one test in a comment': { 'specs/home.spec.ts': home.replace('test("', '// test("') },
+    'one test in a long comment': { 'specs/home.spec.ts': home.replace('test("', '/*\ntest("').concat('*/') },
+    'one test skipped': { 'specs/home.spec.ts': home.replace('test("', 'test.skip("') },
+    'one test replaced': { 'specs/home.spec.ts': home.replace("Says it's empty", 'Something else') },
+  };
+  for (const [name, after] of Object.entries(gone)) assert.match(examined(after).join(), /^acceptance test deleted or renamed \("/, name);
+  assert.deepEqual(examined({}), ['acceptance test deleted or renamed ("Shows" and 1 more)']);
+
+  const kept = {
+    'nothing changed': { 'specs/home.spec.ts': home },
+    'one test added': { 'specs/home.spec.ts': `${home}test('New', async () => {});\n` },
+    'one test changed': { 'specs/home.spec.ts': home.replace('{}', "{ await page.goto('https://a.b/'); }") },
+    'another way to write the same title': { 'specs/home.spec.ts': home.replace(`"Says it's empty"`, "\n  'Says it\\'s empty'") },
+    'moved to files that run': { 'specs/a/home.spec.ts': home.replace(/test\("Says.*/, ''), 'specs/empty.spec.ts': home.replace(/test\('Shows.*/, '') },
+  };
+  for (const [name, after] of Object.entries(kept)) assert.deepEqual(examined(after), [], name);
+
+  // Before the reserved files, whose names could push it out of the status of GitHub.
+  const both = examine(pr({ files: files('specs/support.ts'), testsBefore: [{ path: 'specs/home.spec.ts', content: home }] })).sensitive;
+  assert.deepEqual(both.map((reason) => reason.split(' ')[0]), ['acceptance', 'reserved']);
+
+  // The same title in two files makes two tests. A title that is not written out is known by its name, or by its file.
+  assert.equal(examined({ 'specs/a.spec.ts': home }, { 'specs/a.spec.ts': home, 'specs/b.spec.ts': home }).length, 1);
+  for (const content of ['for (const title of titles) test(title, async () => {});', "import { test as it } from './support';\nit('Shows', async () => {});"]) {
+    assert.equal(examined({}, { 'specs/a.spec.ts': content }).length, 1, content);
+    assert.deepEqual(examined({ 'specs/a.spec.ts': content }, { 'specs/a.spec.ts': content }), [], content);
+  }
 });
 
 test('refuses an acceptance test that uses a file from outside specs/, which could change along with the code', () => {

@@ -49,12 +49,12 @@ The interface of an application is in English, unless you choose another languag
 
 1. Every piece of work arrives in a pull request. The gate applies its rules, checks the conditions of success of the project itself, then Claude reviews.
 2. An ordinary change merges on its own and goes to staging. The link appears in the pull request.
-3. A sensitive change (sign-in, data, money, dependencies, rules of the agents, files shared by the acceptance tests, more than 400 lines) waits for your approval. So does a new version for production. After each approval, the coordinator confirms the merge, then the release with its version number and its link.
+3. A sensitive change (sign-in, data, money, dependencies, outline of the project, rules of the agents, files shared by the acceptance tests, an acceptance test deleted or renamed, more than 400 lines) waits for your approval. So does a new version for production. After each approval, the coordinator confirms the merge, then the release with its version number and its link.
 4. A new project works this way from its first pull request. To approve everything in a project, ask the coordinator: the change waits for your "Approve". Projects created before this became the default keep their own setting.
 
 ## Approving with a click
 
-The coordinator shows you a card with the change, its risk and its exact commit. Your click approves this commit, for a project or for this tool: **it merges at once**, as soon as the checks are green. If the commit changes before your click, a new card is needed. After it, for this tool, your approval stays if the branch only receives the main branch without a conflict. Anything else needs a new card. GitHub sends you an email for every click. At most 40 count in 24 hours (`settings.json`). Your "Approve" button in GitHub always works too.
+The coordinator shows you a card with the change, its risk and its exact commit. Your click approves this commit, for a project or for this tool: **it merges at once**, as soon as the checks are green. If the commit changes before your click, a new card is needed. After it, for this tool, your approval stays if the branch only receives the main branch without a conflict. Anything else needs a new card. GitHub sends you an email for every click. At most 40 count in 24 hours (`settings.json`). If a click cannot be passed on, the same card comes back once: click the new one. Your "Approve" button in GitHub always works too.
 
 **To go back**, tell the coordinator « annule ». Before the merge, your approval is cancelled and the pull request is closed. After it, a new pull request undoes the change, with a card if it must wait for you. This gives back neither lost data nor a secret that leaked, and a version already in production needs a new release.
 

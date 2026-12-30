@@ -165,6 +165,25 @@ test('reads the acceptance tests as they would be once merged, on both sides', a
   assert.match(refused.reviews[0], /specs\/a\.spec\.ts uses "\.\.\/docs\/home"/);
 });
 
+test('compares the acceptance tests of main with those left by the merge', async (t) => {
+  const write = (at) => writeFile(at('specs', 'home.spec.ts'), "test('Shows', async () => {});\n");
+  const examined = async (branch, main) => {
+    const { address, base, sha } = await createRepository(t, branch, main);
+    return (await run({ readAfterMerge: ({ path }) => readAfterMerge({ address, base, sha, path }) })).brief.sensitive;
+  };
+  // Added to main since the branch started: the merge keeps it.
+  assert.deepEqual(await examined((at) => writeFile(at('notes.md'), 'a'), write), []);
+  const deleted = async (at, git) => {
+    git('switch', '--quiet', 'main');
+    await write(at);
+    git('add', '.');
+    git('commit', '--quiet', '-m', 'test');
+    git('switch', '--quiet', '-C', 'work');
+    await rm(at('specs', 'home.spec.ts'));
+  };
+  assert.deepEqual(await examined(deleted), ['acceptance test deleted or renamed ("Shows")']);
+});
+
 test('asks for the owner until automatic merges are on', async () => {
   assert.match((await run({ conditions: { ...CONDITIONS, autoMerge: false } })).brief.sensitive[0], /are off/);
 });
