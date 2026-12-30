@@ -1,5 +1,6 @@
 {
   "host": "cloudflare",
+  "withoutApproval": ["shoyencode/pendula"],
   "gate": {
     "model": "opus",
     "effort": "medium",

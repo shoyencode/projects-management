@@ -3,13 +3,16 @@
 import { createHash } from 'node:crypto';
 import { readConditions } from './conditions.mjs';
 import { isRobot, pullRequest, readMission } from './pr.mjs';
-import { examine } from './rules.mjs';
+import { examine, forbiddenFiles } from './rules.mjs';
 
 const PENDING = 'specs/pending.json';
 const CONFLICT = 'Conflict with main: bring the branch up to date.';
 
-/** @returns {Promise<{ result: string, brief?: object }>} brief: what the next steps need, if they must run. */
-export async function prepare(number, { github, repository, state, hosting, url, readAfterMerge }) {
+/**
+ * @param {string[]} tools.withoutApproval  The projects whose changes merge without the owner, by their exact name.
+ * @returns {Promise<{ result: string, brief?: object }>} brief: what the next steps need, if they must run.
+ */
+export async function prepare(number, { github, repository, state, hosting, url, readAfterMerge, withoutApproval = [] }) {
   const here = `repos/${repository}`;
   const pr = github.api('GET', `${here}/pulls/${number}`);
   const sha = pr.head.sha;
@@ -58,11 +61,14 @@ export async function prepare(number, { github, repository, state, hosting, url,
   if (mission.number && !mission.issue) refusals.push(`The mission #${mission.number} is not an issue of this repository. Name the issue that this pull request answers.`);
   if (!pending.normal) refusals.push(`${PENDING} must be a normal file in a normal folder, not a link.`);
   if (files.some(({ path, removed }) => path === 'npm-shrinkwrap.json' && !removed)) refusals.push('npm reads npm-shrinkwrap.json instead of package-lock.json. Remove it.');
+  const alone = withoutApproval.includes(repository);
+  if (alone) refusals.push(...forbiddenFiles(files));
   if (refusals.length > 0) {
     const reviews = github.api('GET', `${here}/pulls/${number}/reviews?per_page=100`);
     if (!readVerdicts(reviews).some((verdict) => verdict.sha === sha && verdict.refused)) post(`### Broken rules\n\n- ${refusals.join('\n- ')}`, { refused: true });
     return { result: setStatus('failure', `Broken rules: ${refusals.length}. See the pull request.`) };
   }
+  if (alone) sensitive.length = 0;
   if (!conditions.autoMerge) sensitive.push('automatic merges are off in this project');
 
   const paths = files.map(({ path }) => path);
@@ -71,11 +77,13 @@ export async function prepare(number, { github, repository, state, hosting, url,
     const version = (ref) => JSON.parse(content('package.json', ref)).version;
     if (version(base) !== version(sha)) targets.push('production');
   }
+  if (hosting === 'none') targets.length = 0;
+  if (alone && targets.includes('production')) sensitive.push('new version in production');
   // One machine per part of the acceptance tests. The conditions are met only if every part succeeds.
   const parts = Array.from({ length: conditions.machines }, (_, index) => `${index + 1}/${conditions.machines}`);
   setStatus('pending', 'Checking the conditions.');
   return {
     result: 'Rules respected.',
-    brief: { number, sha, base, commands: conditions.commands, parts, maxReviews: conditions.maxReviews, sensitive, targets: hosting === 'none' ? [] : targets },
+    brief: { number, sha, base, commands: conditions.commands, parts, maxReviews: conditions.maxReviews, sensitive, targets },
   };
 }

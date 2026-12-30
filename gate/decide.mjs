@@ -3,9 +3,9 @@
 
 import { hasObjected, isApproved, isRobot, lastAnswer, pullRequest, readMission, readReviews, readVerdictsElsewhere } from './pr.mjs';
 
-function writeReview(answer, sensitive, round, max) {
+function writeReview(answer, sensitive, round, max, alone) {
   // Said in every review: the owner's approval covers it, even once a later review no longer sees it.
-  const note = sensitive && `\n\nSensitive, so the owner must approve: ${sensitive}`;
+  const note = sensitive && `\n\nSensitive, ${alone ? 'but this project merges without approval' : 'so the owner must approve'}: ${sensitive}`;
   if (answer.verdict === 'ok') return `### Review: nothing to fix\n\n${answer.summary}${note}`;
   const points = answer.problems.map(
     ({ file, line, problem, proof, fix }, index) => `${index + 1}. **\`${file}:${line}\`**: ${problem}\n   - Proof: ${proof}\n   - Fix: ${fix}`,
@@ -13,9 +13,11 @@ function writeReview(answer, sensitive, round, max) {
   return `### Review: to fix (${round} of ${max})\n\n${points.join('\n')}${note}`;
 }
 
-export async function decide(brief, { github, reviewer, download, merge, settings, verification, repository, owner, url, key }) {
+export async function decide(brief, { github, reviewer, download, merge, settings, verification, repository, owner, url, key, withoutApproval = [] }) {
   const { number, sha, base, maxReviews, targets } = brief;
   const here = `repos/${repository}`;
+  /** Merges without the owner, unless they asked for changes or "prepare" still found a reason to wait. */
+  const alone = withoutApproval.includes(repository);
   const pr = github.api('GET', `${here}/pulls/${number}`);
   if (pr.state !== 'open' || pr.head.sha !== sha) return 'The pull request changed meanwhile: another run takes care of it.';
   const { setStatus, post, readVerdicts } = pullRequest({ github, repository, number, sha, url, key });
@@ -28,7 +30,7 @@ export async function decide(brief, { github, reviewer, download, merge, setting
   const readReasons = (reviews, verdict) => [
     ...(hasObjected({ github, repository, number, reviews, owner, agentsAccount: settings.agentsAccount }) ? ['first make the changes they asked for'] : []),
     ...brief.sensitive,
-    ...new Set([...readVerdicts(reviews), ...(verdict ? [verdict] : [])].map((found) => found.sensitive).filter(Boolean)),
+    ...new Set(alone ? [] : [...readVerdicts(reviews), ...(verdict ? [verdict] : [])].map((found) => found.sensitive).filter(Boolean)),
   ];
   const waitForOwner = (reviews, reasons) => {
     // GitHub may still show the pull request as approved: say why that is not enough.
@@ -47,6 +49,8 @@ export async function decide(brief, { github, reviewer, download, merge, setting
     const extra = round > maxReviews;
     if (extra && !isApproved({ github, repository, number, reviews: before, owner, head: pr.head })) {
       github.api('POST', `${here}/issues/${number}/labels`, { labels: ['blocked'] });
+      // The owner is not asked. If they approve all the same, that review takes place.
+      if (alone) return setStatus('failure', `${maxReviews} reviews used: this work stops here. Close it, then start a smaller mission in a new issue, with new commits.`);
       return waitForOwner(before, [...readReasons(before), `${maxReviews} reviews used, allow 1 more`]);
     }
     const answer = await reviewer(
@@ -60,7 +64,7 @@ export async function decide(brief, { github, reviewer, download, merge, setting
     if (answer.quota) return setStatus('pending', 'Claude quota used up: the next follow-up resumes the review.');
     if (answer.error) return setStatus('error', `Review impossible: ${answer.error}`);
     verdict = { verdict: answer.verdict, sensitive: answer.sensitive ? answer.reason || 'data or access' : '', points: answer.problems.length, mission, extra };
-    post(writeReview(answer, verdict.sensitive, round, Math.max(round, maxReviews)), verdict);
+    post(writeReview(answer, verdict.sensitive, round, Math.max(round, maxReviews), alone), verdict);
   }
   if (verdict.verdict !== 'ok') return setStatus('failure', `To fix: ${verdict.points} point(s). See the pull request.`);
 

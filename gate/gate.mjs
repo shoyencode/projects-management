@@ -17,7 +17,8 @@ const { env } = process;
 const repository = env.GITHUB_REPOSITORY;
 const github = connect(env.GITHUB_TOKEN);
 const source = { address: `${env.GITHUB_SERVER_URL}/${repository}.git`, token: env.GITHUB_TOKEN };
-const shared = { github, repository, url: `${env.GITHUB_SERVER_URL}/${repository}/actions/runs/${env.GITHUB_RUN_ID}` };
+const { gate: settings, withoutApproval } = JSON.parse(await readFile(new URL('../settings.json', import.meta.url), 'utf8'));
+const shared = { github, repository, withoutApproval, url: `${env.GITHUB_SERVER_URL}/${repository}/actions/runs/${env.GITHUB_RUN_ID}` };
 
 async function first(number) {
   const { result, brief } = await prepare(number, {
@@ -31,7 +32,6 @@ async function first(number) {
 }
 
 async function last(brief) {
-  const { gate: settings } = JSON.parse(await readFile(new URL('../settings.json', import.meta.url), 'utf8'));
   const key = env.GATE_KEY;
   if (!key) throw new Error('the key of the gate is missing.');
   return decide(brief, {

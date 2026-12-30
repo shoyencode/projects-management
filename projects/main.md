@@ -110,7 +110,7 @@ Outline: (the validated outline of the sheet, word for word)
 I decide:
 - the outline of a project, its start, its pause and its closing;
 - any change to the tool itself, on its pull request. Studying or fixing a recorded flaw needs no go-ahead before that;
-- any change to sensitive code and any release to production, with a click on a card (see "Approving a pull request") or the "Approve" button of GitHub;
+- any change to sensitive code, except in Pendula, and any release to production, with a click on a card (see "Approving a pull request") or the "Approve" button of GitHub;
 - anything sent, published or paid for outside.
 
 The agents decide the rest, the order of the features included. If they ask you for anything else, tell them to take the option that is easiest to undo, and to write it down.
