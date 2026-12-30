@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import { changeRepository } from './testing.mjs';
 import { fakeGitHub } from '../testing/fake-github.mjs';
-import { SUBJECTS, conclude } from './judge.mjs';
-import { openGit } from './rules.mjs';
+import { SUBJECTS, conclude, judge } from './judge.mjs';
+import { openGit, readChange } from './rules.mjs';
 import { prepare, watch } from './watch.mjs';
 
 const SHA = 'a'.repeat(40);
@@ -59,6 +60,18 @@ test('writes what it would decide, and does nothing else', async (t) => {
   assert.doesNotMatch(body, /@shoyencode|<!-- chain-watch: x/);
   assert.ok(body.endsWith(`<!-- chain-watch: ${sha} -->`));
   assert.deepEqual([(await run(ANSWER, 'failure')).asked, (await run({ quota: 'limit' })).body], [0, undefined]);
+});
+
+test('the judge gets every file as merged, whatever .gitattributes says', async (t) => {
+  const contents = { 'sub/hidden.mjs': 'one\n', 'sub/id.mjs': '$Id$ $Format:%H$\n', 'sub/end.mjs': 'two\n', 'sub/folder/in.mjs': 'three\n' };
+  const attributes = 'hidden.mjs export-ignore\nfolder export-ignore\nid.mjs ident export-subst\nend.mjs text eol=crlf\n';
+  const { folder, git, sha, commit } = await changeRepository(t, contents, { 'sub/.gitattributes': attributes });
+  git('switch', '--quiet', 'main');
+  const base = await commit({ 'later.mjs': 'main moved on\n' });
+  const open = openGit(folder);
+  const archive = await judge({ git: open, ...readChange(open, base, sha), points: [], description: '' }, {}, async (sent) => sent.archive);
+  const read = (name) => execFileSync('tar', ['-xzO', `code/${name}`], { input: archive, encoding: 'utf8' });
+  for (const [name, content] of Object.entries({ ...contents, 'sub/.gitattributes': attributes, 'later.mjs': 'main moved on\n' })) assert.equal(read(name), content, name);
 });
 
 test('the workflow has no way to merge or approve', async () => {
