@@ -10,12 +10,13 @@ export function readConditions(text) {
   } catch {
     throw new Error('conditions.json is missing or unreadable on main.');
   }
-  const { commands, maxLines, maxReviews, autoMerge } = conditions;
+  const { commands, maxLines, maxReviews, autoMerge, machines = 1 } = conditions;
   if (!Array.isArray(commands) || commands.length === 0 || !commands.every((command) => typeof command === 'string' && command.trim())) {
     throw new Error('conditions.json: "commands" must hold at least one command.');
   }
   if (!positive(maxLines) || !positive(maxReviews) || typeof autoMerge !== 'boolean') {
     throw new Error('conditions.json: "maxLines" and "maxReviews" are numbers, "autoMerge" is true or false.');
   }
-  return { commands, maxLines, maxReviews, autoMerge };
+  if (!positive(machines) || machines > 4) throw new Error('conditions.json: "machines" is a number from 1 to 4.');
+  return { commands, maxLines, maxReviews, autoMerge, machines };
 }

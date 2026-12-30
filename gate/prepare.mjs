@@ -69,9 +69,11 @@ export async function prepare(number, { github, repository, state, url, readAfte
     const version = (ref) => JSON.parse(content('package.json', ref)).version;
     if (version(base) !== version(sha)) targets.push('production');
   }
+  // One machine per part of the acceptance tests. The conditions are met only if every part succeeds.
+  const parts = Array.from({ length: conditions.machines }, (_, index) => `${index + 1}/${conditions.machines}`);
   setStatus('pending', 'Checking the conditions.');
   return {
     result: 'Rules respected.',
-    brief: { number, sha, base, commands: conditions.commands, maxReviews: conditions.maxReviews, sensitive, targets },
+    brief: { number, sha, base, commands: conditions.commands, parts, maxReviews: conditions.maxReviews, sensitive, targets },
   };
 }

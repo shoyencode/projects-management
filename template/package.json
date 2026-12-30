@@ -14,7 +14,7 @@
     "check": "bash scripts/check.sh",
     "format": "biome check --write .",
     "test": "vitest run",
-    "specs": "playwright test"
+    "specs": "playwright test --shard=${SPECS_PART:-1/1}"
   },
   "dependencies": {
     "react": "19.3.1",

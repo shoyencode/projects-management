@@ -62,8 +62,13 @@ async function run({ pr = {}, files = ['src/App.tsx'], state = 'active', conditi
 
 test('prepares an ordinary change, on the commit of main that will be checked', async () => {
   const { brief, statuses } = await run();
-  assert.deepEqual(brief, { number: 7, sha: 'abc', base: 'base', commands: ['npm run check'], maxReviews: 3, sensitive: [], targets: ['staging'] });
+  assert.deepEqual(brief, { number: 7, sha: 'abc', base: 'base', commands: ['npm run check'], parts: ['1/1'], maxReviews: 3, sensitive: [], targets: ['staging'] });
   assert.deepEqual(statuses, ['pending']);
+});
+
+test('splits the acceptance tests between the machines that main asks for, and leaves none out', async () => {
+  const { brief } = await run({ conditions: { ...CONDITIONS, machines: 3 }, branch: { 'conditions.json': CONDITIONS } });
+  assert.deepEqual(brief.parts, ['1/3', '2/3', '3/3']);
 });
 
 test('reads the conditions on main, never in the pull request', async () => {
