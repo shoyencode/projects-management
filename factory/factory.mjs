@@ -58,7 +58,8 @@ export async function handle(event, tools, context) {
     const { repo, staging } = await createRepo(tools, {
       ...context.creation,
       ...request,
-      byOwner: event.sender?.login === context.creation.owner,
+      // Anyone who can write here can run an old event of the owner again: only a first run shows what they want now.
+      byOwner: event.sender?.login === context.creation.owner && context.attempt === '1',
       sheetUrl: `https://github.com/${context.repository}/issues/${request.sheet}`,
       outline: readOutline(sheet.body ?? ''),
     });
@@ -88,6 +89,7 @@ async function main() {
   const host = chooseHost(settings.host, env);
   const context = {
     repository: env.GITHUB_REPOSITORY,
+    attempt: env.GITHUB_RUN_ATTEMPT,
     creation: {
       owner: env.GITHUB_REPOSITORY_OWNER,
       agentsAccount: env.AGENTS_ACCOUNT,

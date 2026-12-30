@@ -10,6 +10,7 @@ const SHEET = { number: 4, labels: [{ name: 'project' }], body: '## Validated ou
 const LINK = { user: { login: 'github-actions[bot]' }, body: 'Repository of the project\n\n<!-- factory: {"repo":"owner/plants"} -->' };
 const context = {
   repository: 'owner/factory',
+  attempt: '1',
   creation: {
     owner: 'owner',
     agentsAccount: 'agents',
@@ -132,9 +133,10 @@ test('takes the hosting away from an existing project: the gate knows first, and
 
 test('gives the hosting back when the line is gone, to the owner only', async () => {
   const github = { ...EXISTING, [`GET ${REPO}/actions/variables/HOSTING`]: { value: 'none' } };
-  for (const sender of [undefined, { login: 'agents' }]) {
+  // The last one is an old label of the owner, run again by someone else.
+  for (const [sender, attempt] of [[undefined, '1'], [{ login: 'agents' }, '1'], [{ login: 'owner' }, '2'], [{ login: 'owner' }, undefined]]) {
     const refused = setUp({ github });
-    await assert.rejects(handle({ ...request, sender }, refused, context), /Only the owner/);
+    await assert.rejects(handle({ ...request, sender }, refused, { ...context, attempt }), /Only the owner/);
     assert.doesNotMatch(refused.github.actions().join(), /HOSTING|SECRET|deploy\.yml/);
   }
   const run = setUp({ github });
