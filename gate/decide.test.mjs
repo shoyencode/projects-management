@@ -145,7 +145,7 @@ test('gives up after three reviews, without using more quota', async () => {
   assert.match((await run({ reviews: reviews.slice(1), answer: REFUSAL })).reviews[0], /3 of 3/);
   const blocked = await run({ reviews });
   assert.deepEqual([blocked.reviewed, blocked.labels, blocked.statuses, blocked.merges], [0, ['blocked'], ['pending'], []]);
-  assert.match(blocked.result, /^Waiting for the approval of owner: 3 reviews used\. It allows one more/);
+  assert.match(blocked.result, /^Waiting for the approval of owner: 3 reviews used, allow 1 more$/);
 });
 
 test('past the maximum, an approval of the owner allows one review, of the commit they approved', async () => {
@@ -158,6 +158,17 @@ test('past the maximum, an approval of the owner allows one review, of the commi
   // Used: neither the same commit nor the next one gets another review.
   const used = [...reviews, APPROVAL, { user: BOT, body: again.reviews[0] }];
   assert.equal((await run({ reviews: used })).reviewed, 0);
+  // Taken back during the review, or while main moved on: no merge.
+  const gone = { ...APPROVAL, state: 'DISMISSED', id: 1 };
+  const timeline = [{ event: 'review_dismissed', actor: { login: 'agents' }, dismissed_review: { review_id: 1, state: 'approved' } }];
+  const late = [...reviews, gone, { user: BOT, body: more.reviews[0] }];
+  assert.deepEqual((await run({ reviews: late, timeline })).statuses, ['pending']);
+  assert.equal((await run({ reviews: [...late, APPROVAL], timeline })).merges.length, 1);
+  assert.deepEqual((await run({ reviews: [...reviews, APPROVAL], during: [{ ...APPROVAL, state: 'CHANGES_REQUESTED' }] })).merges, []);
+  // What the approval would also cover is named, even when GitHub still shows an old one.
+  const known = [verdict({ verdict: 'fix', sensitive: 'sign-in' }, { sha: 'v' }), ...reviews];
+  assert.match((await run({ reviews: known })).result, /: 3 reviews used, allow 1 more; sign-in$/);
+  assert.match((await run({ reviews: [...known, { ...APPROVAL, state: 'CHANGES_REQUESTED' }, APPROVAL], runs: [] })).result, /^Waiting for the approval of owner again \(new commit or target\): 3 reviews used, allow 1 more; first make the changes they asked for; sign-in$/);
   const last = verdict({ verdict: 'fix' }, { sha: 'w' });
   for (const [answers, runs] of [
     [[{ ...APPROVAL, commit_id: 'w' }], [RUN]],
@@ -183,6 +194,7 @@ test('a new pull request goes on with the count of those that tried the same wor
     [[full]],
     [[...many, full]], // On the second page.
     [[{ ...full, body: 'Closes #004' }]],
+    [[{ ...full, merged_at: '2026-12-28T20:00:00Z', base: { ref: 'claude/side' } }]], // Merged, but not into main.
     [[closed, { ...closed, number: 8, reviews: fixes(8, ['z']) }]],
     [[closed], { reviews: fixes(7, ['z']) }],
     [[{ ...full, body: 'Closes #9' }], { commits: [...Array(100).fill('other'), 'y', 'abc'] }], // Same code, another mission.
@@ -193,7 +205,7 @@ test('a new pull request goes on with the count of those that tried the same wor
     assert.equal((await run({ others, ...more, reviews: [...(more?.reviews ?? []), APPROVAL] })).reviewed, 1);
   }
   for (const [other, more] of [
-    [{ ...full, merged_at: '2026-12-28T20:00:00Z' }], // An agreement was found.
+    [{ ...full, merged_at: '2026-12-28T20:00:00Z', base: { ref: 'main' } }], // An agreement was found.
     [{ ...full, body: 'Closes #40' }],
     [{ ...full, body: null }, { pr: { body: 'Bumps vite.', user: { login: 'dependabot[bot]' } } }], // No mission is not the same mission.
     [{ ...full, reviews: full.reviews.map((review) => ({ ...review, user: { login: 'agents' } })) }],
@@ -237,7 +249,7 @@ test('an objection of the owner holds an ordinary change until they approve this
   ]) {
     const held = await run({ reviews });
     assert.deepEqual([held.statuses, held.merges], [['pending'], []]);
-    assert.match(held.result, /Waiting for the approval of owner( again, on its last commit and target)?: first make the changes they asked for/);
+    assert.match(held.result, /Waiting for the approval of owner( again \(new commit or target\))?: first make the changes they asked for/);
   }
   assert.deepEqual((await run({ during: [objection] })).merges, []);
   assert.equal((await run({ reviews: [objection, APPROVAL] })).merges.length, 1);
@@ -313,7 +325,7 @@ test('does not count an approval that GitHub moved to a later commit', async () 
   ]) {
     const held = await run({ brief, reviews: [APPROVAL], runs });
     assert.deepEqual([held.statuses, held.merges], [['pending'], []], JSON.stringify(runs));
-    assert.match(held.result, /^Waiting for the approval of owner again, on its last commit and target: x$/);
+    assert.match(held.result, /^Waiting for the approval of owner again \(new commit or target\): x$/);
   }
   const again = { ...APPROVAL, submitted_at: '2026-12-28T22:10:00Z' };
   const runs = [{ ...RUN, created_at: '2026-12-28T22:10:02Z' }, { ...RUN, head_sha: 'old' }];

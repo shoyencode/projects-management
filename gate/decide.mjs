@@ -13,7 +13,6 @@ function writeReview(answer, round, max) {
 
 export async function decide(brief, { github, reviewer, download, merge, settings, verification, repository, owner, url, key }) {
   const { number, sha, base, maxReviews, targets } = brief;
-  const sensitive = [...brief.sensitive];
   const here = `repos/${repository}`;
   const pr = github.api('GET', `${here}/pulls/${number}`);
   if (pr.state !== 'open' || pr.head.sha !== sha) return 'The pull request changed meanwhile: another run takes care of it.';
@@ -23,9 +22,15 @@ export async function decide(brief, { github, reviewer, download, merge, setting
   const { number: mission, issue } = readMission(github, repository, pr);
   if (!issue && !isRobot(pr)) return setStatus('failure', 'Broken rule: the description names no issue of this repository as its mission.');
 
+  /** Why the owner must approve. Once sensitive, always sensitive: a later review may miss what an earlier one saw. */
+  const readReasons = (reviews, verdict) => [
+    ...(hasObjected({ github, repository, number, reviews, owner, agentsAccount: settings.agentsAccount }) ? ['first make the changes they asked for'] : []),
+    ...brief.sensitive,
+    ...new Set([...readVerdicts(reviews), ...(verdict ? [verdict] : [])].map((found) => found.sensitive).filter(Boolean)),
+  ];
   const waitForOwner = (reviews, reasons) => {
     // GitHub may still show the pull request as approved: say why that is not enough.
-    const again = lastAnswer(reviews, owner)?.state === 'APPROVED' ? ' again, on its last commit and target' : '';
+    const again = lastAnswer(reviews, owner)?.state === 'APPROVED' ? ' again (new commit or target)' : '';
     return setStatus('pending', `Waiting for the approval of ${owner}${again}: ${reasons.join('; ')}`);
   };
 
@@ -37,9 +42,10 @@ export async function decide(brief, { github, reviewer, download, merge, setting
     const elsewhere = readVerdictsElsewhere({ github, repository, number, mission, base, sha, key });
     const round = [...earlier, ...elsewhere].filter((found) => found.verdict === 'fix').length + 1;
     // Past the maximum, each approval of the owner allows one review: the one of the commit they approved.
-    if (round > maxReviews && !isApproved({ github, repository, number, reviews: before, owner, head: pr.head })) {
+    const extra = round > maxReviews;
+    if (extra && !isApproved({ github, repository, number, reviews: before, owner, head: pr.head })) {
       github.api('POST', `${here}/issues/${number}/labels`, { labels: ['blocked'] });
-      return waitForOwner(before, [`${maxReviews} reviews used. It allows one more, then the merge`, ...sensitive]);
+      return waitForOwner(before, [`${maxReviews} reviews used, allow 1 more`, ...readReasons(before)]);
     }
     const answer = await reviewer(
       {
@@ -51,16 +57,16 @@ export async function decide(brief, { github, reviewer, download, merge, setting
     );
     if (answer.quota) return setStatus('pending', 'Claude quota used up: the next follow-up resumes the review.');
     if (answer.error) return setStatus('error', `Review impossible: ${answer.error}`);
-    verdict = { verdict: answer.verdict, sensitive: answer.sensitive ? answer.reason || 'data or access' : '', points: answer.problems.length, mission };
+    verdict = { verdict: answer.verdict, sensitive: answer.sensitive ? answer.reason || 'data or access' : '', points: answer.problems.length, mission, extra };
     post(writeReview(answer, round, Math.max(round, maxReviews)), verdict);
   }
   if (verdict.verdict !== 'ok') return setStatus('failure', `To fix: ${verdict.points} point(s). See the pull request.`);
 
   // 2. The owner's approval, when it is needed. Read again: they may have answered during the review.
   const reviews = readReviews(github, repository, number);
-  if (hasObjected({ github, repository, number, reviews, owner, agentsAccount: settings.agentsAccount })) sensitive.push('first make the changes they asked for');
-  // Once sensitive, always sensitive: a later review may miss what an earlier one saw.
-  sensitive.push(...new Set([...readVerdicts(reviews), verdict].map((found) => found.sensitive).filter(Boolean)));
+  const sensitive = readReasons(reviews, verdict);
+  // A review that needed their approval still needs it now: they may have taken it back.
+  if (verdict.extra) sensitive.push(`more than ${maxReviews} reviews`);
   if (sensitive.length > 0 && !isApproved({ github, repository, number, reviews, owner, head: pr.head })) {
     return waitForOwner(reviews, sensitive);
   }

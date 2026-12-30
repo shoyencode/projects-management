@@ -55,7 +55,7 @@ export function readMission(github, repository, pr) {
 }
 
 /**
- * Verdicts of the other pull requests that try the same work and never merged, open ones included: same mission, or a
+ * Verdicts of the other pull requests that try the same work and never reached main, open ones included: same mission, or a
  * commit already reviewed there. Without them, a new pull request would start again from zero.
  */
 export function readVerdictsElsewhere({ github, repository, number, mission, base, sha, key }) {
@@ -63,7 +63,7 @@ export function readVerdictsElsewhere({ github, repository, number, mission, bas
   const pages = (path, list) => readPages((page) => list(github.api('GET', `${here}/${path}per_page=100&page=${page}`)));
   const commits = new Set(pages(`compare/${base}...${sha}?`, (answer) => answer.commits).map((commit) => commit.sha));
   return pages('pulls?state=all&', (pulls) => pulls)
-    .filter((pr) => pr.number !== number && !pr.merged_at)
+    .filter((pr) => pr.number !== number && !(pr.merged_at && pr.base?.ref === 'main'))
     .flatMap((pr) => {
       const verdicts = pullRequest({ github, repository, number: pr.number, key }).readVerdicts(readReviews(github, repository, pr.number));
       // The mission is also in the signed verdicts: a description can be edited, even once closed.
