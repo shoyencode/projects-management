@@ -52,6 +52,8 @@ async function run({ pr = {}, files = ['src/App.tsx'], state = 'active', conditi
     [`GET ${HERE}/git/ref/heads/main`]: { object: { sha: 'base' } },
     ...objects('base', { 'conditions.json': conditions, '.github/CODEOWNERS': '/package.json @owner\n/conditions.json @owner\n', ...main }),
     ...objects('abc', branch),
+    [`GET ${HERE}/issues/4`]: { title: 'Button', body: 'Criterion: a button.' },
+    [`GET ${HERE}/issues/7`]: { title: 'feat: button', body: DESCRIPTION, pull_request: {} },
     ...routes,
     [`GET ${HERE}/pulls/7/reviews.*`]: reviews,
   });
@@ -98,6 +100,19 @@ test('refuses broken rules before running anything, and says it once per commit'
   assert.match(refused.reviews[0], /Broken rules/);
   const again = await run({ pr: { body: 'Closes #4' }, reviews: [{ user: { login: 'github-actions[bot]' }, body: refused.reviews[0] }] });
   assert.deepEqual([again.statuses, again.reviews], [['failure'], []]);
+});
+
+test('refuses a mission that does not exist, or that is a pull request', async () => {
+  for (const mission of ['Closes #999', 'refs #999', 'Closes #7']) {
+    const refused = await run({ pr: { body: DESCRIPTION.replace('Closes #4', mission) } });
+    assert.deepEqual([refused.brief, refused.statuses], [undefined, ['failure']], mission);
+    assert.match(refused.reviews[0], /Broken rules\n\n- The mission #\d+ is not an issue of this repository/);
+  }
+  // Dependabot has no mission, and quotes the descriptions of others.
+  for (const body of ['Bumps vite.', 'Closes #999']) assert.ok((await run({ pr: { body, user: { login: 'dependabot[bot]' } } })).brief);
+  // No answer is not a missing mission: the gate fails, without a verdict.
+  const routes = { [`GET ${HERE}/issues/4`]: () => { throw new Error('HTTP 502'); } };
+  await assert.rejects(run({ routes }), /502/);
 });
 
 test('sees a test that was moved away', async () => {

@@ -2,7 +2,7 @@
 
 import { createHash } from 'node:crypto';
 import { readConditions } from './conditions.mjs';
-import { pullRequest } from './pr.mjs';
+import { isRobot, pullRequest, readMission } from './pr.mjs';
 import { examine } from './rules.mjs';
 
 const PENDING = 'specs/pending.json';
@@ -51,9 +51,11 @@ export async function prepare(number, { github, repository, state, url, readAfte
     testsBefore: pending.testsBefore ?? [],
     tests: pending.tests ?? [],
     codeowners: content('.github/CODEOWNERS', base),
-    robot: pr.user.login === 'dependabot[bot]',
+    robot: isRobot(pr),
     maxLines: conditions.maxLines,
   });
+  const mission = isRobot(pr) ? {} : readMission(github, repository, pr);
+  if (mission.number && !mission.issue) refusals.push(`The mission #${mission.number} is not an issue of this repository. Name the issue that this pull request answers.`);
   if (!pending.normal) refusals.push(`${PENDING} must be a normal file in a normal folder, not a link.`);
   if (files.some(({ path, removed }) => path === 'npm-shrinkwrap.json' && !removed)) refusals.push('npm reads npm-shrinkwrap.json instead of package-lock.json. Remove it.');
   if (refusals.length > 0) {

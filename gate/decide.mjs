@@ -1,7 +1,7 @@
 // Last step of the gate, once it has checked the conditions itself: review by Claude, then the merge,
 // unless the owner must approve first.
 
-import { hasObjected, isApproved, lastAnswer, pullRequest, readReviews } from './pr.mjs';
+import { hasObjected, isApproved, isRobot, lastAnswer, pullRequest, readMission, readReviews } from './pr.mjs';
 
 function writeReview(answer, round, max) {
   if (answer.verdict === 'ok') return `### Review: nothing to fix\n\n${answer.summary}`;
@@ -19,6 +19,9 @@ export async function decide(brief, { github, reviewer, download, merge, setting
   if (pr.state !== 'open' || pr.head.sha !== sha) return 'The pull request changed meanwhile: another run takes care of it.';
   const { setStatus, post, readVerdicts } = pullRequest({ github, repository, number, sha, url, key });
   if (verification !== 'success') return setStatus('failure', 'Conditions not met. See the check "verify" of the pull request.');
+  // Read again: the description may have changed since the fixed rules.
+  const { issue } = readMission(github, repository, pr);
+  if (!issue && !isRobot(pr)) return setStatus('failure', 'Broken rule: the description names no issue of this repository as its mission.');
 
   // 1. Review by Claude, once per commit.
   const earlier = readVerdicts(readReviews(github, repository, number));
@@ -29,8 +32,6 @@ export async function decide(brief, { github, reviewer, download, merge, setting
       github.api('POST', `${here}/issues/${number}/labels`, { labels: ['blocked'] });
       return setStatus('failure', `Blocked: ${maxReviews} reviews without an agreement.`);
     }
-    const mission = pr.body?.match(/^(?:closes|refs) #(\d+)/im)?.[1];
-    const issue = mission && github.find(`${here}/issues/${mission}`);
     const answer = await reviewer(
       {
         ...(await download(base, sha)),
