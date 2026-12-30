@@ -67,6 +67,10 @@ test('says nothing when every key is for main only, or when a gap is seen only o
   const failing = (when) => () => (look === when ? refused() : { total_count: 0, secrets: [] });
   const twice = world({ answers: { [`GET repos/${TOOL}/actions/secrets.*`]: failing(1), [`GET repos/${PLANTS}/actions/secrets.*`]: failing(2) }, wait: () => { look = 2; } });
   assert.equal(await twice.run(), true);
+  // But a project that the first look could not list is seen once only: its gap counts.
+  look = 1;
+  const late = await report({ answers: { 'GET user/repos.*': () => (look === 1 ? refused() : [project]), [`GET repos/${PLANTS}/rules/branches/main`]: [] }, wait: () => { look = 2; } });
+  assert.match(late.body, /plants`, protection of `main`: no longer/);
   // A project created between the two looks, whose rules are not there yet.
   look = 1;
   const born = world({ answers: { [`GET repos/${TOOL}/actions/secrets.*`]: failing(1), [`GET repos/${PLANTS}/rules/branches/main`]: () => (look === 2 ? [] : [{ type: 'update' }]) }, wait: () => { look = 2; born.all[PLANTS].gate = env([]); } });

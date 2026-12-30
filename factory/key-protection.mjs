@@ -198,6 +198,8 @@ export async function protect({ github, local, tool, wait, log }, url) {
   if (before.size) {
     // A short failure of GitHub, or a project that the factory is creating right now, is no gap: it must be seen twice.
     const first = gaps;
+    // Without the list of the projects, the first look says nothing of the ones it left out.
+    const reached = before.has('projects') ? places.map(({ repo }) => repo) : null;
     await wait(60_000);
     ({ places, gaps, seen } = look(github, tool));
     // But a key that was open may have been read, whatever the second look says. And no second look, no proof that it is gone.
@@ -206,7 +208,7 @@ export async function protect({ github, local, tool, wait, log }, url) {
     const kept = first.filter(({ id, repo = id, keys = [] }) => !looked.has(repo) || keys.some((key) => !named.has(`${id} ${key}`)))
       .map(({ id, text, keys }) => ({ id, keys, text: `${text} One minute later, this was no longer all seen.` }));
     const told = new Set(kept.map(({ id }) => id));
-    gaps = [...kept, ...gaps.filter(({ id, short }) => !short || (before.has(id) && !told.has(id)))];
+    gaps = [...kept, ...gaps.filter(({ repo, id, short }) => !short || (before.has(id) && !told.has(id)) || (repo && reached && !reached.includes(repo)))];
   }
   log(`Looked at: ${quoteAll(places.map(({ repo }) => repo))}`);
   log(seen.map((each) => `- ${quote(each)}`).join('\n')); // What is healthy too: silence would prove nothing.
