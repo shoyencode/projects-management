@@ -46,7 +46,7 @@ const change = (file) => {
   return [...(previous ? [{ path: previous, lines: 0, removed: true }] : []), { path: filename, lines: changes, removed: status === 'removed' }];
 };
 
-async function run({ pr = {}, files = ['src/App.tsx'], state = 'active', hosting, withoutApproval, conditions = CONDITIONS, reviews = [], main = {}, branch = {}, routes = {}, merged = { normal: true, content: '[]' }, readAfterMerge = async () => ({ tests: [], files: files.flatMap(change), ...merged }) } = {}) {
+async function run({ pr = {}, files = ['src/App.tsx'], state = 'active', hosting, withoutApproval, testsWithoutApproval, conditions = CONDITIONS, reviews = [], main = {}, branch = {}, routes = {}, merged = { normal: true, content: '[]' }, readAfterMerge = async () => ({ tests: [], files: files.flatMap(change), ...merged }) } = {}) {
   const github = fakeGitHub({
     [`GET ${HERE}/pulls/7`]: { state: 'open', draft: false, mergeable: true, body: DESCRIPTION, user: { login: 'agents' }, head: { sha: 'abc' }, base: { ref: 'main' }, ...pr },
     [`GET ${HERE}/git/ref/heads/main`]: { object: { sha: 'base' } },
@@ -57,14 +57,14 @@ async function run({ pr = {}, files = ['src/App.tsx'], state = 'active', hosting
     ...routes,
     [`GET ${HERE}/pulls/7/reviews.*`]: reviews,
   });
-  const { result, brief } = await prepare(7, { github, repository: 'owner/app', state, hosting, withoutApproval, url: 'https://example.com', readAfterMerge });
+  const { result, brief } = await prepare(7, { github, repository: 'owner/app', state, hosting, withoutApproval, testsWithoutApproval, url: 'https://example.com', readAfterMerge });
   const sent = (path) => github.calls.filter((call) => call.method === 'POST' && call.path === `${HERE}/${path}`).map(({ body }) => body);
   return { result, brief, statuses: sent('statuses/abc').map((status) => status.state), reviews: sent('pulls/7/reviews').map(({ body }) => body) };
 }
 
 test('prepares an ordinary change, on the commit of main that will be checked', async () => {
   const { brief, statuses } = await run();
-  assert.deepEqual(brief, { number: 7, sha: 'abc', base: 'base', commands: ['npm run check'], parts: ['1/1'], maxReviews: 3, sensitive: [], targets: ['staging'] });
+  assert.deepEqual(brief, { number: 7, sha: 'abc', base: 'base', commands: ['npm run check'], parts: ['1/1'], maxReviews: 3, sensitive: [], testsAlone: false, targets: ['staging'] });
   assert.deepEqual(statuses, ['pending']);
 });
 
@@ -284,6 +284,50 @@ test('the list holds Pendula and nothing else, and the gate gives it to both ste
   const gate = await read('gate.mjs');
   assert.match(gate, /const shared = \{[^\n]*\bwithoutApproval,/);
   assert.equal(gate.match(/\.\.\.shared,\n/g).length, 2);
+});
+
+const TESTS = ['owner/app'];
+const FREE = ['specs/home.spec.ts', 'specs/pending.json', 'specs/fixtures/github.json', 'docs/DESIGN.md', 'docs/DECISIONS.md'];
+
+test('a change of tests alone waits for nothing in the project that allows it, whatever its size', async () => {
+  const files = FREE.map((filename) => ({ filename, changes: 500 }));
+  const { sensitive, testsAlone, targets } = (await run({ files, testsWithoutApproval: TESTS })).brief;
+  assert.deepEqual([sensitive, testsAlone, targets], [[], true, []]);
+  for (const testsWithoutApproval of [undefined, [], ['owner/other', 'owner/app2', 'other/app', 'owner/APP']]) {
+    const { brief } = await run({ files, testsWithoutApproval });
+    assert.equal(brief.testsAlone, false);
+    assert.match(brief.sensitive.join(), /reserved files \(specs\/fixtures\/github\.json\),2500 changed lines/);
+  }
+});
+
+test('one file that is not named as free brings back every rule', async () => {
+  for (const file of [
+    'specs/support.ts', 'specs/support.js', 'specs/passkey.ts', 'specs/pending.json.ts', 'specs/fixtures/other.json', 'specs/fixtures/github.json.ts', 'specs/deep/a.spec.ts',
+    'specs/a.spec.js', 'specs', 'docs', 'docs/SECURITY.md', 'docs/security.md', 'docs/PRODUCT.md', 'docs/LEARNINGS.md', 'docs/GITHUB_KEY.md', 'docs/CLAUDE.md', 'docs/agents.md',
+    'docs/tool.ts', 'docs/deep/a.md', 'docs/a.md\n', 'README.md', 'CHANGELOG.md', 'my/docs/a.md', '.github/a.md',
+    { filename: 'specs/a.spec.ts', previous_filename: 'specs/support.ts', status: 'renamed' },
+  ]) {
+    const { brief } = await run({ files: [{ filename: 'docs/DESIGN.md', changes: 500 }, file], testsWithoutApproval: TESTS });
+    assert.equal(brief.testsAlone, false, JSON.stringify(file));
+    assert.match(brief.sensitive.join(), /changed lines/, JSON.stringify(file));
+  }
+  // Nor does it let tests change along with the code.
+  assert.equal((await run({ files: [...FREE, 'src/App.tsx'], testsWithoutApproval: TESTS })).brief, undefined);
+});
+
+test('a change of tests alone still waits for a deleted test, a reserved file, or when automatic merges are off', async () => {
+  const testsBefore = [{ path: 'specs/home.spec.ts', content: "test('Shows', async () => {});" }];
+  for (const [change, reason] of [
+    [{ merged: { normal: true, content: '[]', tests: [], testsBefore } }, /acceptance test deleted/],
+    [{ main: { '.github/CODEOWNERS': '/docs/DESIGN.md @owner\n' } }, /reserved files \(docs\/DESIGN\.md\)/],
+    [{ conditions: { ...CONDITIONS, autoMerge: false } }, /are off/],
+  ]) assert.match((await run({ files: FREE, testsWithoutApproval: TESTS, ...change })).brief.sensitive.join(), reason);
+});
+
+test('only Project Monitor lets its tests merge alone, and the gate gives that list to its first step', async () => {
+  const read = (path) => readFile(new URL(path, import.meta.url), 'utf8');
+  assert.deepEqual(JSON.parse(await read('../settings.json')).testsWithoutApproval, ['shoyencode/project-monitor']);
+  assert.match(await read('gate.mjs'), /hosting: env\.HOSTING,\n    testsWithoutApproval,/);
 });
 
 const PADDING = ' '.repeat(2 ** 20);

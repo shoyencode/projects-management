@@ -66,16 +66,27 @@ export function forbiddenFiles(files) {
   return files.filter(({ path }) => fixed.test(path) || isRule(path)).map(({ path }) => `${path} cannot change in a project that merges without approval. Leave it as it is on main.`);
 }
 
+/**
+ * Whether a change holds nothing but acceptance tests, their list, their test data and ordinary documents. It names what
+ * is free, never what is locked: a new specs/support.js, or a file that nobody thought of, is not free.
+ */
+export function onlyTests(files) {
+  const free = /^(specs\/([^/]+\.spec\.ts|pending\.json|fixtures\/github\.json)|docs\/[^/]+\.md)$/;
+  const locked = /^docs\/(SECURITY|PRODUCT|LEARNINGS|GITHUB_KEY)\.md$/i;
+  return files.length > 0 && files.every(({ path }) => free.test(path) && !locked.test(path) && !isRule(path));
+}
+
 function section(description, title) {
   const content = description.replace(/<!--[\s\S]*?-->/g, '').match(new RegExp(`^## ${title}\\s*\\n([\\s\\S]*?)(?=^## |$(?![\\s\\S]))`, 'm'));
   return content?.[1].trim() ?? '';
 }
 
 /**
+ * @param {boolean} change.testsAlone  The change passes "onlyTests", in a project where that is enough not to wait.
  * @returns {{ refusals: string[], sensitive: string[] }} refusals: what blocks the pull request.
  *   sensitive: why the owner must approve it.
  */
-export function examine({ files, description, pendingBefore, pendingAfter, testsBefore, tests, codeowners, robot, maxLines }) {
+export function examine({ files, description, pendingBefore, pendingAfter, testsBefore, tests, codeowners, robot, maxLines, testsAlone = false }) {
   const paths = files.map(({ path }) => path);
   const refusals = [];
   const sensitive = [];
@@ -102,9 +113,9 @@ export function examine({ files, description, pendingBefore, pendingAfter, tests
   const deleted = deletedTests(testsBefore, tests);
   if (deleted.length > 0) sensitive.push(`acceptance test deleted or renamed ("${deleted[0]}"${deleted.length > 1 ? ` and ${deleted.length - 1} more` : ''})`);
   const reserved = reservedFiles(codeowners);
-  const touched = paths.filter((path) => isHelper(path) || isGuide(path) || reserved.some((pattern) => pattern.test(path)));
+  const touched = paths.filter((path) => (isHelper(path) && !testsAlone) || isGuide(path) || reserved.some((pattern) => pattern.test(path)));
   if (touched.length > 0) sensitive.push(`reserved files (${touched.slice(0, 3).join(', ')}${touched.length > 3 ? '…' : ''})`);
   const lines = files.filter(({ path }) => path !== 'package-lock.json').reduce((total, file) => total + file.lines, 0);
-  if (lines > maxLines) sensitive.push(`${lines} changed lines, over the limit of ${maxLines}`);
+  if (lines > maxLines && !testsAlone) sensitive.push(`${lines} changed lines, over the limit of ${maxLines}`);
   return { refusals, sensitive };
 }
