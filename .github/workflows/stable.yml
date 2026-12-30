@@ -22,12 +22,12 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.FACTORY_TOKEN }} # A ruleset only lets the owner move this tag.
 
-  # Are the keys still for main only? It changes no setting, and writes an issue if not.
+  # Are the keys still for main only? It puts the limit of an environment back by itself, and writes an issue first.
   keys:
     concurrency:
       group: key-protection
     runs-on: ubuntu-slim
-    timeout-minutes: 10
+    timeout-minutes: 15 # The most that ubuntu-slim allows. A repair that fails takes about a minute, and one stopped halfway could leave an environment closed.
     permissions:
       contents: read
       issues: write
