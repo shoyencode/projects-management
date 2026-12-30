@@ -150,9 +150,9 @@ export async function protect({ github, local, tool, wait, log }, url) {
     await wait(60_000);
     ({ places, gaps, closed } = look(github, tool));
     // But a key that was open may have been read, whatever the second look says.
-    const named = new Set(gaps.filter(({ keys }) => keys?.length).map(({ id }) => id));
-    const exposed = first.filter(({ id, keys }) => keys?.length && !named.has(id))
-      .map(({ id, text, keys }) => ({ id, keys, text: `${text} One minute later, this was no longer seen.` }));
+    const named = new Set(gaps.flatMap(({ id, keys = [] }) => keys.map((key) => `${id} ${key}`)));
+    const exposed = first.filter(({ id, keys = [] }) => keys.some((key) => !named.has(`${id} ${key}`)))
+      .map(({ id, text, keys }) => ({ id, keys, text: `${text} One minute later, this was no longer all seen.` }));
     const told = new Set(exposed.map(({ id }) => id));
     gaps = [...exposed, ...gaps.filter(({ id, short }) => !short || (seen.has(id) && !told.has(id)))];
   }

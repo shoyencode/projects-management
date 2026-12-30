@@ -74,13 +74,17 @@ test('names what is open, and the exposed keys, without changing anything', asyn
 });
 
 test('still names a key that was open at the first look only', async () => {
-  for (const [later, gaps] of [[env(), 1], [env([], { policy: 'odd' }), 1], [env([]), 2]]) {
+  for (const [later, gaps] of [[env(), 1], [env([], { policy: 'odd' }), 1], [env([]), 2], [open({ secrets: [] }), 2]]) {
     let factory = open();
     const { body, actions } = await report({ tool: { get factory() { return factory; } }, wait: () => { factory = later; } });
-    assert.match(body, /`factory`: open to every branch and tag[^]*no longer seen[^]*Replace these keys: `KEY`/);
+    assert.match(body, /`factory`: open to every branch and tag[^]*no longer all seen[^]*Replace these keys: `KEY`/);
     assert.equal(body.match(/^- /gm).length, gaps);
     assert.deepEqual(actions(), [`POST ${ISSUES}`]);
   }
+  let look = 0; // The same outside any environment, and for an environment that is not known.
+  const loose = { [`GET repos/${PLANTS}/actions/secrets.*`]: () => (look ? { total_count: 0, secrets: [] } : { total_count: 1, secrets: [{ name: 'LOOSE' }] }) };
+  const { body } = await report({ answers: loose, tool: { get usine() { return look ? null : open({ secrets: ['OLD'] }); } }, wait: () => { look = 1; } });
+  assert.match(body, /Replace these keys: `OLD`, `LOOSE`/);
 });
 
 test('reports the rest', async () => {
