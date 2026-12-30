@@ -5,7 +5,7 @@ The tool that runs all the projects of the owner: instructions of the Claude Pro
 ## What is where
 
 - `projects/`: `main.md`, `dedicated.md` and `improvement.md` hold a message to paste in a Claude Project, the line `=====`, then the instructions of that Project (16,000 characters at most). `follow-up.md` and `report.md` are the texts of the scheduled tasks.
-- `factory/`: creates the repository of a project and applies its state. Started by a label on an issue (`.github/workflows/factory.yml`).
+- `factory/`: creates the repository of a project and applies its state. Started by a label on an issue (`.github/workflows/factory.yml`). `key-protection.mjs` runs after each merge (`stable.yml`): it checks that the keys are for `main` only, and puts this limit back.
 - `template/`: the first files of every new repository. The words between double braces are filled in by `factory/template.mjs`.
 - `gate/`: the merge gate, in three steps. `prepare.mjs`: fixed rules. Then the job "verify" of `project-gate.yml` runs the conditions of the project (`conditions.json`), without any secret. `decide.mjs`: review by Claude (`reviewer.md`), then the merge with the key of the gate, the only one that can change `main`.
 - `approval/`: sends the approval that the owner gave with a click in the chat, for one exact commit (`.github/workflows/approve.yml`).
