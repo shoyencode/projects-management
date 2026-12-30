@@ -55,7 +55,7 @@ function isMainProtected(rules, isTool) {
 
 /** Adds the gaps of one repository. "short": may be a short failure. "keys": may have been read. Reads only. */
 function inspect(github, { repo, isTool }, { gaps, closed }) {
-  const add = (what, text, more) => gaps.push({ id: `${repo} ${what}`, text: `${quote(repo)}, ${what}: ${text}`, ...more });
+  const add = (what, text, more) => gaps.push({ repo, id: `${repo} ${what}`, text: `${quote(repo)}, ${what}: ${text}`, ...more });
   const attempt = (what, read) => {
     try {
       read();
@@ -72,7 +72,7 @@ function inspect(github, { repo, isTool }, { gaps, closed }) {
       const { open, path } = limit;
       if (!open) return;
       // Perhaps closed on purpose, and no key can be read: told once.
-      if (open === 'nothing') return add(what, 'open to nothing, so no workflow can use its keys.', { once: true });
+      if (open === 'nothing') return add(what, 'open to nothing, so no workflow can use its keys. Told once, because it may be on purpose.', { once: true });
       const text = `open to ${open}, instead of \`main\` only.`;
       try {
         const keys = readKeys(github, `${path}/secrets`);
@@ -136,7 +136,7 @@ function describe(found, url, gaps) {
     `Run: ${url}`,
     '## Left to the owner',
     exposed.length ? `**Replace these keys: ${quoteAll(exposed)}.** Someone may have read them before the limit is put back, and healthy settings no longer show it.` : 'No key to replace, as far as this check can see.',
-    'To put a limit back: Settings, Environments, its name, "Selected branches and tags", then only the branch `main`. This check changes no setting. Close this issue only when all of this is done: if the same gap is still there at the next merge, it opens again. To check sooner, choose "Re-run failed jobs" in the run, never "Re-run all jobs", which moves the tag `stable` back.',
+    'To put a limit back: Settings, Environments, its name, "Selected branches and tags", then only the branch `main`. This check changes no setting. Close this issue only when all of this is done: if the same gap is still there at the next merge, it opens again, except for what is told once. To check sooner, choose "Re-run failed jobs" in the run, never "Re-run all jobs", which moves the tag `stable` back.',
   ].join('\n\n');
 }
 
@@ -149,12 +149,13 @@ export async function protect({ github, local, tool, wait, log }, url) {
     const first = gaps;
     await wait(60_000);
     ({ places, gaps, closed } = look(github, tool));
-    // But a key that was open may have been read, whatever the second look says.
+    // But a key that was open may have been read, whatever the second look says. And no second look, no proof that it is gone.
     const named = new Set(gaps.flatMap(({ id, keys = [] }) => keys.map((key) => `${id} ${key}`)));
-    const exposed = first.filter(({ id, keys = [] }) => keys.some((key) => !named.has(`${id} ${key}`)))
+    const looked = new Set(['projects', ...places.map(({ repo }) => repo)]);
+    const kept = first.filter(({ id, repo = id, keys = [] }) => !looked.has(repo) || keys.some((key) => !named.has(`${id} ${key}`)))
       .map(({ id, text, keys }) => ({ id, keys, text: `${text} One minute later, this was no longer all seen.` }));
-    const told = new Set(exposed.map(({ id }) => id));
-    gaps = [...exposed, ...gaps.filter(({ id, short }) => !short || (seen.has(id) && !told.has(id)))];
+    const told = new Set(kept.map(({ id }) => id));
+    gaps = [...kept, ...gaps.filter(({ id, short }) => !short || (seen.has(id) && !told.has(id)))];
   }
   log(`Looked at: ${quoteAll(places.map(({ repo }) => repo))}`);
   if (closed.length) log(`Other environments that hold keys, closed to the other branches: ${quoteAll(closed)}`);

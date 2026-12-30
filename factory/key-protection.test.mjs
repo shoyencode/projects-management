@@ -85,6 +85,9 @@ test('still names a key that was open at the first look only', async () => {
   const loose = { [`GET repos/${PLANTS}/actions/secrets.*`]: () => (look ? { total_count: 0, secrets: [] } : { total_count: 1, secrets: [{ name: 'LOOSE' }] }) };
   const { body } = await report({ answers: loose, tool: { get usine() { return look ? null : open({ secrets: ['OLD'] }); } }, wait: () => { look = 1; } });
   assert.match(body, /Replace these keys: `OLD`, `LOOSE`/);
+  let list = [project]; // Without a second look at a project, its gap stays.
+  const blind = await report({ plants: { gate: null }, answers: { 'GET user/repos.*': () => list ?? refused() }, wait: () => { list = null; } });
+  assert.match(blind.body, /`gate`: missing/);
 });
 
 test('reports the rest', async () => {
@@ -93,7 +96,7 @@ test('reports the rest', async () => {
   const cases = [
     [{ tool: { a: open(), usine: open({ secrets: ['OLD'] }) }, answers: { [a]: refused } }, /`a`: could not be read[^]*`usine`: not known, it holds `OLD`, and it is open to every branch and tag[^]*Replace these keys: `OLD`/],
     [{ plants: { gate: null } }, /`gate`: missing/],
-    [{ plants: { gate: env([]) } }, /`gate`: open to nothing[^]*No key to replace/],
+    [{ plants: { gate: env([]) } }, /`gate`: open to nothing[^]*Told once[^]*No key to replace[^]*except for what is told once/],
     [{ answers: { [`GET repos/${PLANTS}/actions/secrets.*`]: { total_count: 1, secrets: [{ name: 'LOOSE' }] } } }, /every branch can read `LOOSE`/],
     [{ answers: { [`GET repos/${PLANTS}/rules/branches/main`]: [{ type: 'deletion' }] } }, /protection of `main`: no longer/],
     [{ answers: weak({ required_approving_review_count: 0 }) }, /protection of `main`: no longer/],
