@@ -25,10 +25,10 @@ const paged = (list) => (path) => {
   return list.slice((page - 1) * 100, page * 100);
 };
 
-async function run({ brief = {}, verification = 'success', reviews = [], during = [], runs = [RUN], target = 'main', events = [], timeline = [], settings = { agentsAccount: 'agents' }, answer = ANSWER, merged = true, head = 'abc', moved = {} } = {}) {
+async function run({ brief = {}, verification = 'success', reviews = [], during = [], runs = [RUN], target = 'main', events = [], timeline = [], settings = { agentsAccount: 'agents' }, answer = ANSWER, merged = true, head = 'abc', moved = {}, pr = {} } = {}) {
   let reviewed = 0;
   const github = fakeGitHub({
-    [`GET ${HERE}/pulls/7`]: () => ({ state: 'open', title: 'feat: button', body: 'Closes #4\n', head: { sha: head, ref: 'claude/button' }, base: { ref: target }, ...(reviewed > 0 && moved) }),
+    [`GET ${HERE}/pulls/7`]: () => ({ state: 'open', title: 'feat: button', body: 'Closes #4\n', head: { sha: head, ref: 'claude/button' }, base: { ref: target }, ...pr, ...(reviewed > 0 && moved) }),
     [`GET ${HERE}/pulls/7/reviews.*`]: (path) => {
       const page = Number(new URLSearchParams(path.split('?')[1]).get('page') ?? 1);
       return [...reviews, ...(reviewed > 0 ? during : [])].slice((page - 1) * 100, page * 100);
@@ -37,16 +37,19 @@ async function run({ brief = {}, verification = 'success', reviews = [], during 
     [`GET ${HERE}/issues/7/events.*`]: paged(events),
     [`GET ${HERE}/issues/7/timeline.*`]: paged(timeline),
     [`GET ${HERE}/issues/4`]: { title: 'Button', body: 'Criterion: a button.' },
+    [`GET ${HERE}/issues/7`]: { title: 'feat: button', body: 'Closes #7', pull_request: {} },
   });
   const merges = [];
+  const missions = [];
   const downloads = [];
   const result = await decide(
     { number: 7, sha: 'abc', base: 'base', maxReviews: 3, sensitive: [], targets: ['staging'], ...brief },
     {
       github,
       verification,
-      reviewer: async () => {
+      reviewer: async ({ mission }) => {
         reviewed += 1;
+        missions.push(mission);
         return answer;
       },
       download: async (...commits) => {
@@ -69,6 +72,7 @@ async function run({ brief = {}, verification = 'success', reviews = [], during 
     result,
     reviewed,
     merges,
+    missions,
     downloads,
     statuses: sent('statuses/abc').map(({ state }) => state),
     reviews: sent('pulls/7/reviews').map(({ body }) => body),
@@ -109,6 +113,21 @@ test('checks again when main moved on, without a second review', async () => {
   const late = await run({ merged: false });
   assert.deepEqual([late.restarts, late.statuses, late.deployments], [['7'], ['pending'], []]);
   assert.equal((await run({ reviews: [{ user: BOT, body: late.reviews[0] }] })).reviewed, 0);
+});
+
+test('merges nothing without a real mission, even if the description changed after the fixed rules', async () => {
+  assert.deepEqual((await run()).missions, ['# Button\n\nCriterion: a button.']);
+  for (const body of ['Closes #999', 'Closes #7', 'No more mission.', null]) {
+    for (const reviews of [[], [verdict({ verdict: 'ok' }), APPROVAL]]) {
+      const stopped = await run({ pr: { body }, reviews });
+      assert.deepEqual([stopped.statuses, stopped.reviewed, stopped.merges], [['failure'], 0, []], body);
+      assert.match(stopped.result, /^Broken rule: /);
+    }
+  }
+  for (const body of ['Bumps vite.', 'Closes #999']) {
+    const robot = await run({ pr: { body, user: { login: 'dependabot[bot]' } } });
+    assert.deepEqual([robot.missions, robot.merges.length], [['No mission: automatic update of the dependencies.'], 1]);
+  }
 });
 
 test('sends problems back, with their proof', async () => {

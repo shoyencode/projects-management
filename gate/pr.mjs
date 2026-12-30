@@ -38,6 +38,19 @@ export function pullRequest({ github, repository, number, sha, url, key }) {
   };
 }
 
+/** Dependabot is the only author without a mission. */
+export const isRobot = (pr) => pr.user?.login === 'dependabot[bot]';
+
+/**
+ * The mission that the description names. `issue` is missing when no issue of the repository has that number:
+ * GitHub also answers for a pull request there, which is no mission.
+ */
+export function readMission(github, repository, pr) {
+  const number = pr.body?.match(/^(?:closes|refs) #(\d+)/im)?.[1];
+  const issue = number && github.find(`repos/${repository}/issues/${number}`);
+  return { number, issue: issue && !issue.pull_request ? issue : undefined };
+}
+
 /** Every review, oldest first: missing the last ones would mean missing the owner's. */
 export function readReviews(github, repository, number) {
   const reviews = [];
