@@ -5,6 +5,8 @@ import { posix } from 'node:path';
 // Everything in specs/ can change what the tests really check, whatever its name: Playwright loads support.js before support.ts.
 const isTest = (path) => path.startsWith('specs/') && path !== 'specs/pending.json';
 const isHelper = (path) => isTest(path) && !path.endsWith('.spec.ts');
+/** What a project must do, and what tells its agents how to work: Claude reads the last three in any folder. */
+const isGuide = (path) => path === 'docs/PRODUCT.md' || /(^|\/)(AGENTS\.md|CLAUDE(\.local)?\.md|\.claude)(\/|$)/i.test(path);
 const isCode = (path) => !path.startsWith('specs/') && !path.startsWith('docs/');
 
 /**
@@ -17,6 +19,27 @@ function outsideFiles({ path, content }) {
     const target = posix.join(posix.dirname(path), name);
     return target !== 'app.json' && !`${target}/`.startsWith('specs/');
   });
+}
+
+/**
+ * How many times each acceptance test is there, by its title, as in pending.json. Skipped or in a comment, it is not.
+ * Playwright never opens node_modules. A file whose titles cannot be read counts as one test.
+ */
+function countTests(files) {
+  const counts = new Map();
+  for (const { path, content } of files) {
+    if (!path.endsWith('.spec.ts') || path.includes('/node_modules/') || content === undefined) continue;
+    const code = content.replace(/(['"])(?:\\.|(?!\1)[^\\\n])*\1|`(?:\\.|[^\\`])*`|\/\/.*|\/\*[\s\S]*?\*\//g, (found) => (found.startsWith('/') ? '' : found));
+    const titles = [...code.matchAll(/(?<![.\w$])test\(\s*(?:(['"`])((?:\\.|(?!\1)[^\\])*)\1|([^'"`,()]+))/gs)].map(([, , text, name]) => (text ?? name).replace(/\\(.)/gs, '$1').trim());
+    for (const title of titles.length > 0 ? titles : [path]) counts.set(title, (counts.get(title) ?? 0) + 1);
+  }
+  return counts;
+}
+
+/** The acceptance tests of main that would be gone. Moved to another file that Playwright runs, a test is still there. */
+function deletedTests(before, after) {
+  const left = countTests(after);
+  return [...countTests(before)].filter(([title, count]) => (left.get(title) ?? 0) < count).map(([title]) => title);
 }
 
 /**
@@ -40,7 +63,7 @@ function section(description, title) {
  * @returns {{ refusals: string[], sensitive: string[] }} refusals: what blocks the pull request.
  *   sensitive: why the owner must approve it.
  */
-export function examine({ files, description, pendingBefore, pendingAfter, tests, codeowners, robot, maxLines }) {
+export function examine({ files, description, pendingBefore, pendingAfter, testsBefore, tests, codeowners, robot, maxLines }) {
   const paths = files.map(({ path }) => path);
   const refusals = [];
   const sensitive = [];
@@ -63,8 +86,11 @@ export function examine({ files, description, pendingBefore, pendingAfter, tests
     else for (const name of outsideFiles(test)) refusals.push(`${test.path} uses "${name}". In specs/, only use packages, app.json and other files of specs/.`);
   }
 
+  // First, because GitHub cuts the status that shows these reasons.
+  const deleted = deletedTests(testsBefore, tests);
+  if (deleted.length > 0) sensitive.push(`acceptance test deleted or renamed ("${deleted[0]}"${deleted.length > 1 ? ` and ${deleted.length - 1} more` : ''})`);
   const reserved = reservedFiles(codeowners);
-  const touched = paths.filter((path) => isHelper(path) || reserved.some((pattern) => pattern.test(path)));
+  const touched = paths.filter((path) => isHelper(path) || isGuide(path) || reserved.some((pattern) => pattern.test(path)));
   if (touched.length > 0) sensitive.push(`reserved files (${touched.slice(0, 3).join(', ')}${touched.length > 3 ? '…' : ''})`);
   const lines = files.filter(({ path }) => path !== 'package-lock.json').reduce((total, file) => total + file.lines, 0);
   if (lines > maxLines) sensitive.push(`${lines} changed lines, over the limit of ${maxLines}`);

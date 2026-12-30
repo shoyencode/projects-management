@@ -1,4 +1,5 @@
 # A change to these files waits for the owner's approval.
+# The gate adds its own rules: the outline, the rules of the agents in any folder, a deleted acceptance test, and more.
 # Everything else merges without it when the gate is green.
 /.github/ @{{owner}}
 /.claude/ @{{owner}}
