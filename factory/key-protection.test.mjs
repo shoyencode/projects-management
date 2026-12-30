@@ -19,7 +19,7 @@ const refused = () => { throw new Error('Forbidden (HTTP 403)'); };
 
 /** A GitHub that keeps its issues. `answers` come before its own. */
 function world({ tool = {}, plants = {}, answers = {}, wait = () => {} } = {}) {
-  const all = { [TOOL]: { factory: env(), ...tool }, [PLANTS]: { gate: env(), staging: env(), production: env(), ...plants } };
+  const all = { [TOOL]: Object.defineProperties({ factory: env() }, Object.getOwnPropertyDescriptors(tool)), [PLANTS]: { gate: env(), staging: env(), production: env(), ...plants } };
   const issues = [];
   const logs = [];
   const repo = (path) => all[path.split('/').slice(1, 3).join('/')];
@@ -70,6 +70,16 @@ test('names what is open, and the exposed keys, without changing anything', asyn
     const here = await report({ tool: { factory } });
     assert.match(here.body, /`factory`: open to [^]*Replace these keys: `KEY`/);
     assert.deepEqual(here.actions(), [`POST ${ISSUES}`]);
+  }
+});
+
+test('still names a key that was open at the first look only', async () => {
+  for (const [later, gaps] of [[env(), 1], [env([], { policy: 'odd' }), 1], [env([]), 2]]) {
+    let factory = open();
+    const { body, actions } = await report({ tool: { get factory() { return factory; } }, wait: () => { factory = later; } });
+    assert.match(body, /`factory`: open to every branch and tag[^]*no longer seen[^]*Replace these keys: `KEY`/);
+    assert.equal(body.match(/^- /gm).length, gaps);
+    assert.deepEqual(actions(), [`POST ${ISSUES}`]);
   }
 });
 

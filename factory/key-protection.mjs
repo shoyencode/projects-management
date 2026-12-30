@@ -146,9 +146,15 @@ export async function protect({ github, local, tool, wait, log }, url) {
   const seen = new Set(gaps.map(({ id }) => id));
   if (seen.size) {
     // A short failure of GitHub, or a project that the factory is creating right now, is no gap: it must be seen twice.
+    const first = gaps;
     await wait(60_000);
     ({ places, gaps, closed } = look(github, tool));
-    gaps = gaps.filter(({ id, short }) => !short || seen.has(id));
+    // But a key that was open may have been read, whatever the second look says.
+    const named = new Set(gaps.filter(({ keys }) => keys?.length).map(({ id }) => id));
+    const exposed = first.filter(({ id, keys }) => keys?.length && !named.has(id))
+      .map(({ id, text, keys }) => ({ id, keys, text: `${text} One minute later, this was no longer seen.` }));
+    const told = new Set(exposed.map(({ id }) => id));
+    gaps = [...exposed, ...gaps.filter(({ id, short }) => !short || (seen.has(id) && !told.has(id)))];
   }
   log(`Looked at: ${quoteAll(places.map(({ repo }) => repo))}`);
   if (closed.length) log(`Other environments that hold keys, closed to the other branches: ${quoteAll(closed)}`);
