@@ -1,7 +1,6 @@
 #!/usr/bin/env node
 // After each merge: are the keys of the tool and of the projects still for the workflows of main only?
-// The only thing it repairs is the limit of a known environment. It deletes no environment and no key, and it writes
-// an issue first: a repair makes the setting look healthy, although the keys may already have been read.
+// It only reads, and writes an issue: healthy settings do not show that a key was read before.
 
 import { setTimeout } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
@@ -11,7 +10,7 @@ import { connect } from './github.mjs';
 const OF_THE_TOOL = ['factory'];
 const OF_A_PROJECT = ['gate', 'staging', 'production'];
 const ROBOT = 'github-actions[bot]';
-const CHANGED = '<!-- settings changed -->';
+const TITLE = 'Key protection: a gap was found';
 
 /** Names and errors come from outside: one line, that cannot leave its quotes. */
 const quote = (text) => `\`${String(text).replace(/[\p{C}\u2028\u2029`]/gu, ' ').slice(0, 200)}\``;
@@ -38,38 +37,13 @@ function readLimit(github, repo, name) {
   const path = `repos/${repo}/environments/${encodeURIComponent(name)}`;
   const settings = github.find(path);
   if (!settings) return null;
-  const { deployment_branch_policy: policy, protection_rules: rules } = settings;
-  if (policy === null) return { path, rules, open: 'every branch and tag' };
-  if (policy?.protected_branches === true) return { path, rules, open: 'every protected branch' };
+  const { deployment_branch_policy: policy } = settings;
+  if (policy === null) return { path, open: 'every branch and tag' };
+  if (policy?.protected_branches === true) return { path, open: 'every protected branch' };
   if (policy?.custom_branch_policies !== true) throw new Error(`Answer not understood for ${path}`);
   const policies = readPolicies(github, path);
   if (policies.length === 1 && isMain(policies[0])) return { path, open: null };
-  return { path, policies, open: quoteAll(policies.map(({ type, name: pattern }) => `${type} ${pattern}`)) || 'nothing' };
-}
-
-function repair(github, { repo, environment, limit: { path, rules, policies } }) {
-  const where = `${quote(repo)}, environment ${quote(environment)}`;
-  let changed = false;
-  const write = (...request) => {
-    github.api(...request);
-    changed = true;
-  };
-  try {
-    if (!policies) {
-      // GitHub may drop a waiting time or a reviewer that is not sent again: the factory sets none, so leave this one alone.
-      if (!Array.isArray(rules) || rules.some(({ type }) => type !== 'branch_policy')) throw new Error('It has other protections, which a repair could remove');
-      write('PUT', path, { deployment_branch_policy: { protected_branches: false, custom_branch_policies: true } });
-    }
-    const current = policies ?? readPolicies(github, path);
-    // main first: with an empty list, the environment "factory" would refuse this very check.
-    if (!current.some(isMain)) write('POST', `${path}/deployment-branch-policies`, { name: 'main', type: 'branch' });
-    for (const policy of current) if (!isMain(policy)) write('DELETE', `${path}/deployment-branch-policies/${policy.id}`);
-    const after = readLimit(github, repo, environment);
-    if (!after || after.open) throw new Error(`Read again, it is open to ${after?.open ?? 'nothing: it is gone'}`);
-    return { changed, text: `${where}: limited to \`main\` again, and read back.` };
-  } catch (error) {
-    return { changed, text: `${where}: **not repaired${changed ? ', but partly changed' : ''}**. ${quote(error.message)}` };
-  }
+  return { path, open: quoteAll(policies.map(({ type, name: pattern }) => `${type} ${pattern}`)) || 'nothing' };
 }
 
 /** The rule without which "main only" protects nothing: an agent could write to main. */
@@ -79,127 +53,135 @@ function isMainProtected(rules, isTool) {
     && asked.require_code_owner_review && asked.dismiss_stale_reviews_on_push);
 }
 
-/** @returns {{ text: string, keys?: string[], repair?: object }[]} the gaps of one repository. Reads only. */
-function inspect(github, { repo, isTool, archived }) {
-  const gaps = [];
+/** Adds the gaps of one repository. "short": may be a short failure. "keys": may have been read. Reads only. */
+function inspect(github, { repo, isTool }, { gaps, closed }) {
+  const add = (what, text, more) => gaps.push({ id: `${repo} ${what}`, text: `${quote(repo)}, ${what}: ${text}`, ...more });
   const attempt = (what, read) => {
     try {
       read();
     } catch (error) {
-      gaps.push({ text: `${quote(repo)}, ${what}: could not be read, so nothing is repaired there. ${quote(error.message)}` });
+      add(what, `could not be read. ${quote(error.message)}`, { short: true });
     }
   };
   const known = isTool ? OF_THE_TOOL : OF_A_PROJECT;
   for (const environment of known) {
-    const where = `environment ${quote(environment)}`;
-    attempt(where, () => {
+    const what = `environment ${quote(environment)}`;
+    attempt(what, () => {
       const limit = readLimit(github, repo, environment);
-      if (!limit) return gaps.push({ text: `${quote(repo)}, ${where}: missing. GitHub would create it again without any limit.` });
-      if (!limit.open) return;
-      const keys = readKeys(github, `${limit.path}/secrets`);
-      const exposed = limit.open === 'nothing' ? [] : keys;
-      gaps.push({
-        text: `${quote(repo)}, ${where}: open to ${limit.open}, instead of \`main\` only. ${exposed.length ? `Keys that may have been read: ${quoteAll(exposed)}.` : 'No key could be read.'}${archived ? ' The repository is archived, so it is not repaired.' : ''}`,
-        keys: exposed,
-        repair: archived ? undefined : { repo, environment, limit },
-      });
+      if (!limit) return add(what, 'missing. GitHub would create it again without any limit.', { short: true });
+      const { open, path } = limit;
+      if (!open) return;
+      // Perhaps closed on purpose, and no key can be read: told once.
+      if (open === 'nothing') return add(what, 'open to nothing, so no workflow can use its keys.', { once: true });
+      const text = `open to ${open}, instead of \`main\` only.`;
+      try {
+        const keys = readKeys(github, `${path}/secrets`);
+        const names = keys.length ? `Keys that may have been read: ${quoteAll(keys)}.` : 'It holds no key.';
+        add(what, `${text} ${names}`, { keys });
+      } catch (error) {
+        add(what, `${text} The names of its keys could not be read. ${quote(error.message)}`, { keys: [`every key of ${environment}`] });
+      }
     });
   }
+  const others = [];
   attempt('other environments', () => {
     const { total_count: total, environments } = github.api('GET', `repos/${repo}/environments?per_page=100`);
-    if (!Array.isArray(environments) || !Number.isInteger(total)) throw new Error('Incomplete answer');
-    // Any branch creates an empty environment by naming it: only one that holds a key matters.
-    for (const { name } of environments) {
-      if (known.includes(name.toLowerCase())) continue;
-      const keys = readKeys(github, `repos/${repo}/environments/${encodeURIComponent(name)}/secrets`);
-      if (!keys.length) continue;
-      const open = readLimit(github, repo, name)?.open;
-      gaps.push({ text: `${quote(repo)}, environment ${quote(name)}: not known, and it holds ${quoteAll(keys)}. It is open to ${open ?? '`main` only'}. Only reported.`, keys: open && open !== 'nothing' ? keys : [] });
-    }
-    if (total > environments.length) throw new Error(`Too many environments: only the first ${environments.length} were looked at`);
+    others.push(...environments.map(({ name }) => name).filter((name) => !known.includes(name.toLowerCase())));
+    if (total !== environments.length) throw new Error(`Too many environments: only ${environments.length} were looked at`);
   });
+  for (const name of others) {
+    const what = `environment ${quote(name)}`;
+    attempt(what, () => {
+      // Any branch creates an empty environment by naming it: only one that holds a key matters.
+      const keys = readKeys(github, `repos/${repo}/environments/${encodeURIComponent(name)}/secrets`);
+      if (!keys.length) return;
+      const open = readLimit(github, repo, name)?.open ?? 'nothing';
+      if (open === 'nothing') closed.push(`${repo} ${name}`);
+      else add(what, `not known, it holds ${quoteAll(keys)}, and it is open to ${open}.`, { keys });
+    });
+  }
   attempt('keys outside any environment', () => {
     const keys = readKeys(github, `repos/${repo}/actions/secrets`);
-    if (keys.length) gaps.push({ text: `${quote(repo)}: every branch can read ${quoteAll(keys)}, stored outside any environment. Only reported.`, keys });
+    if (keys.length) add('keys outside any environment', `every branch can read ${quoteAll(keys)}.`, { keys });
   });
   attempt('protection of `main`', () => {
-    if (!isMainProtected(github.api('GET', `repos/${repo}/rules/branches/main`), isTool)) gaps.push({ text: `${quote(repo)}: \`main\` itself is no longer protected as it should be. Only reported.` });
+    if (!isMainProtected(github.api('GET', `repos/${repo}/rules/branches/main`), isTool)) add('protection of `main`', 'no longer as it should be.');
   });
-  return gaps;
 }
 
 /** Everything that holds keys: this repository, then those of the factory. */
-function look({ github, tool }) {
-  const [owner] = tool.split('/');
-  const gaps = [];
-  const places = [{ repo: tool, isTool: true }];
+function look(github, tool) {
+  const found = { places: [{ repo: tool, isTool: true }], gaps: [], closed: [] };
   try {
     for (let page = 1, last; !last; page += 1) {
-      const found = github.api('GET', `user/repos?affiliation=owner&per_page=100&page=${page}`);
-      for (const { full_name: repo, owner: { login }, topics, archived } of found) {
-        if (login === owner && repo !== tool && topics.includes(TOPIC)) places.push({ repo, archived });
+      const repos = github.api('GET', `user/repos?affiliation=owner&per_page=100&page=${page}`);
+      for (const { full_name: repo, owner, topics } of repos) {
+        if (owner.login === tool.split('/')[0] && repo !== tool && topics.includes(TOPIC)) found.places.push({ repo });
       }
-      last = found.length < 100;
+      last = repos.length < 100;
     }
+    if (found.places.length === 1) throw new Error('No project was found');
   } catch (error) {
-    gaps.push({ text: `The list of the projects could not be read whole. ${quote(error.message)}` });
+    found.gaps.push({ id: 'projects', short: true, text: `The list of the projects could not be read whole. ${quote(error.message)}` });
   }
-  for (const place of places) gaps.push(...inspect(github, place));
-  return { places: places.map(({ repo }) => repo), gaps };
+  for (const place of found.places) inspect(github, place, found);
+  return found;
 }
 
-function describe(found, done, gaps) {
+function describe(found, url, gaps) {
   const exposed = [...new Set(gaps.flatMap(({ keys = [] }) => keys))];
   return [
     'Only the workflows of `main` may reach the keys of the tool and of the projects. The check that runs after each merge found this.',
     found,
-    done,
+    `Run: ${url}`,
     '## Left to the owner',
-    exposed.length ? `**Replace these keys: ${quoteAll(exposed)}.** Someone may have read them before any repair, and healthy settings no longer show it.` : 'No key to replace, as far as this check can see.',
-    'What is not repaired above waits for a decision of the owner. Close this issue only when all of this is done: if the same gap is still there at the next merge, it opens again.',
+    exposed.length ? `**Replace these keys: ${quoteAll(exposed)}.** Someone may have read them before the limit is put back, and healthy settings no longer show it.` : 'No key to replace, as far as this check can see.',
+    'To put a limit back: Settings, Environments, its name, "Selected branches and tags", then only the branch `main`. This check changes no setting. Close this issue only when all of this is done: if the same gap is still there at the next merge, it opens again. To check sooner, choose "Re-run failed jobs" in the run, never "Re-run all jobs", which moves the tag `stable` back.',
   ].join('\n\n');
 }
 
-/** @param {object} tools github: signed in as the owner, local: as this repository's robot, tool: its name, wait: 1 minute. */
-export async function protect(tools, url) {
-  const { github, local, tool, wait } = tools;
-  let { places, gaps } = look(tools);
-  const seen = gaps.length > 0;
-  if (seen) {
-    // A short failure of GitHub, or a project that the factory is creating right now, is no gap.
-    await wait();
-    ({ places, gaps } = look(tools));
+/** @param {object} tools github: signed in as the owner, local: as this repository's robot, tool: its name, wait, log. @returns healthy or not. */
+export async function protect({ github, local, tool, wait, log }, url) {
+  let { places, gaps, closed } = look(github, tool);
+  const seen = new Set(gaps.map(({ id }) => id));
+  if (seen.size) {
+    // A short failure of GitHub, or a project that the factory is creating right now, is no gap: it must be seen twice.
+    await wait(60_000);
+    ({ places, gaps, closed } = look(github, tool));
+    gaps = gaps.filter(({ id, short }) => !short || seen.has(id));
   }
-  const report = `Looked at: ${quoteAll(places)}${seen && !gaps.length ? '. A gap seen one minute earlier is gone' : ''}`;
-  if (!gaps.length) return { healthy: true, report };
+  log(`Looked at: ${quoteAll(places.map(({ repo }) => repo))}`);
+  if (closed.length) log(`Other environments that hold keys, closed to the other branches: ${quoteAll(closed)}`);
+  if (seen.size && !gaps.length) log('A gap seen one minute earlier is gone.');
+  if (!gaps.length) return true;
 
-  const list = (texts) => texts.map((text) => `- ${text}`).join('\n');
-  const found = `## Found\n\n${list(gaps.map(({ text }) => text))}`;
-  const repairs = gaps.map((gap) => gap.repair).filter(Boolean);
+  const list = (items) => items.map(({ text }) => `- ${text}`).join('\n');
+  const found = `## Found\n\n${list(gaps)}`;
+  log(found); // Before the issue, which GitHub may refuse.
   const issues = `repos/${tool}/issues`;
-  // The same gap goes back to its issue, even closed. After a repair, it is a new one: the record of the first stays.
+  const body = describe(found, url, gaps);
+  // The same gap goes back to its issue, even closed.
   const known = local.api('GET', `${issues}?labels=improvement&state=all&sort=created&direction=desc&per_page=100`)
-    .find(({ user, body }) => user?.login === ROBOT && body?.includes(`${found}\n\n## Done`) && !body.includes(CHANGED));
-  const start = repairs.length ? `The repair starts now. If this text stays, it stopped halfway: look at the settings. ${CHANGED}` : 'Nothing was changed.';
-  const body = (done) => describe(found, `## Done\n\n${done}\n\nRun: ${url}`, gaps);
-  const save = (number, done) => local.api('PATCH', `${issues}/${number}`, { state: 'open', body: body(done) });
-  const { number } = known ? save(known.number, start)
-    : local.api('POST', issues, { title: 'Key protection: a gap was found', labels: ['improvement', 'proposal'], body: body(start) });
-  if (!Number.isInteger(number)) throw new Error('The issue could not be opened: nothing is repaired.');
-
-  const results = repairs.map((each) => repair(github, each));
-  if (results.length) save(number, `${list(results.map(({ text }) => text))}${results.some(({ changed }) => changed) ? `\n\n${CHANGED}` : ''}`);
-  return { healthy: false, report: [report, found, list(results.map(({ text }) => text)), `Issue: #${number}`].filter(Boolean).join('\n\n') };
+    .find((issue) => issue.user?.login === ROBOT && issue.title === TITLE && !issue.pull_request && issue.body?.includes(`${found}\n\nRun: `));
+  if (known && gaps.every(({ once }) => once)) return true;
+  let issue;
+  try {
+    if (known) issue = local.api('PATCH', `${issues}/${known.number}`, { state: 'open', body });
+  } catch {} // It cannot open again: write a new one.
+  issue ??= local.api('POST', issues, { title: TITLE, labels: ['improvement', 'proposal'], body });
+  if (!Number.isInteger(issue?.number)) throw new Error('The issue could not be opened.');
+  log(`Issue: #${issue.number}`);
+  return false;
 }
 
-async function main() {
-  const { FACTORY_TOKEN, GITHUB_TOKEN, GITHUB_REPOSITORY: tool, RUN_URL } = process.env;
+/** Without a token, gh would take the one of the robot, which sees almost nothing. */
+export function openGitHub(token) {
   const refuse = () => { throw new Error('The key FACTORY_TOKEN is missing'); };
-  // Without a token, gh would take the one of the robot, which sees almost nothing.
-  const github = FACTORY_TOKEN ? connect(FACTORY_TOKEN) : { api: refuse, find: refuse };
-  const { healthy, report } = await protect({ github, local: connect(GITHUB_TOKEN), tool, wait: () => setTimeout(60_000) }, RUN_URL);
-  console.log(report);
-  if (!healthy) process.exitCode = 1;
+  return token ? connect(token) : { api: refuse, find: refuse };
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await main();
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const { FACTORY_TOKEN, GITHUB_TOKEN, GITHUB_REPOSITORY: tool, RUN_URL } = process.env;
+  const tools = { github: openGitHub(FACTORY_TOKEN), local: connect(GITHUB_TOKEN), tool, wait: setTimeout, log: console.log };
+  if (!await protect(tools, RUN_URL)) process.exitCode = 1;
+}
