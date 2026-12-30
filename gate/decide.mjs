@@ -1,7 +1,7 @@
 // Last step of the gate, once it has checked the conditions itself: review by Claude, then the merge,
 // unless the owner must approve first.
 
-import { hasObjected, isApproved, isRobot, lastAnswer, pullRequest, readMission, readReviews } from './pr.mjs';
+import { hasObjected, isApproved, isRobot, lastAnswer, pullRequest, readMission, readReviews, readVerdictsElsewhere } from './pr.mjs';
 
 function writeReview(answer, round, max) {
   if (answer.verdict === 'ok') return `### Review: nothing to fix\n\n${answer.summary}`;
@@ -20,17 +20,26 @@ export async function decide(brief, { github, reviewer, download, merge, setting
   const { setStatus, post, readVerdicts } = pullRequest({ github, repository, number, sha, url, key });
   if (verification !== 'success') return setStatus('failure', 'Conditions not met. See the check "verify" of the pull request.');
   // Read again: the description may have changed since the fixed rules.
-  const { issue } = readMission(github, repository, pr);
+  const { number: mission, issue } = readMission(github, repository, pr);
   if (!issue && !isRobot(pr)) return setStatus('failure', 'Broken rule: the description names no issue of this repository as its mission.');
 
+  const waitForOwner = (reviews, reasons) => {
+    // GitHub may still show the pull request as approved: say why that is not enough.
+    const again = lastAnswer(reviews, owner)?.state === 'APPROVED' ? ' again, on its last commit and target' : '';
+    return setStatus('pending', `Waiting for the approval of ${owner}${again}: ${reasons.join('; ')}`);
+  };
+
   // 1. Review by Claude, once per commit.
-  const earlier = readVerdicts(readReviews(github, repository, number));
+  const before = readReviews(github, repository, number);
+  const earlier = readVerdicts(before);
   let verdict = earlier.find((found) => found.sha === sha && found.verdict);
   if (!verdict) {
-    const round = earlier.filter((found) => found.verdict === 'fix').length + 1;
-    if (round > maxReviews) {
+    const elsewhere = readVerdictsElsewhere({ github, repository, number, mission, base, sha, key });
+    const round = [...earlier, ...elsewhere].filter((found) => found.verdict === 'fix').length + 1;
+    // Past the maximum, each approval of the owner allows one review: the one of the commit they approved.
+    if (round > maxReviews && !isApproved({ github, repository, number, reviews: before, owner, head: pr.head })) {
       github.api('POST', `${here}/issues/${number}/labels`, { labels: ['blocked'] });
-      return setStatus('failure', `Blocked: ${maxReviews} reviews without an agreement.`);
+      return waitForOwner(before, [`${maxReviews} reviews used. It allows one more, then the merge`, ...sensitive]);
     }
     const answer = await reviewer(
       {
@@ -42,8 +51,8 @@ export async function decide(brief, { github, reviewer, download, merge, setting
     );
     if (answer.quota) return setStatus('pending', 'Claude quota used up: the next follow-up resumes the review.');
     if (answer.error) return setStatus('error', `Review impossible: ${answer.error}`);
-    verdict = { verdict: answer.verdict, sensitive: answer.sensitive ? answer.reason || 'data or access' : '', points: answer.problems.length };
-    post(writeReview(answer, round, maxReviews), verdict);
+    verdict = { verdict: answer.verdict, sensitive: answer.sensitive ? answer.reason || 'data or access' : '', points: answer.problems.length, mission };
+    post(writeReview(answer, round, Math.max(round, maxReviews)), verdict);
   }
   if (verdict.verdict !== 'ok') return setStatus('failure', `To fix: ${verdict.points} point(s). See the pull request.`);
 
@@ -53,9 +62,7 @@ export async function decide(brief, { github, reviewer, download, merge, setting
   // Once sensitive, always sensitive: a later review may miss what an earlier one saw.
   sensitive.push(...new Set([...readVerdicts(reviews), verdict].map((found) => found.sensitive).filter(Boolean)));
   if (sensitive.length > 0 && !isApproved({ github, repository, number, reviews, owner, head: pr.head })) {
-    // GitHub may still show the pull request as approved: say why that is not enough.
-    const again = lastAnswer(reviews, owner)?.state === 'APPROVED' ? ' again, on its last commit and target' : '';
-    return setStatus('pending', `Waiting for the approval of ${owner}${again}: ${sensitive.join('; ')}`);
+    return waitForOwner(reviews, sensitive);
   }
 
   // 3. Merge exactly what was checked, if it is still what the pull request asks for.

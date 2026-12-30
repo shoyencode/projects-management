@@ -41,14 +41,45 @@ export function pullRequest({ github, repository, number, sha, url, key }) {
 /** Dependabot is the only author without a mission. */
 export const isRobot = (pr) => pr.user?.login === 'dependabot[bot]';
 
+/** Dependabot quotes the notes of other projects: a number found there is no mission. */
+const missionNumber = (pr) => (isRobot(pr) ? undefined : pr.body?.match(/^(?:closes|refs) #0*(\d+)/im)?.[1]);
+
 /**
  * The mission that the description names. `issue` is missing when no issue of the repository has that number:
  * GitHub also answers for a pull request there, which is no mission.
  */
 export function readMission(github, repository, pr) {
-  const number = pr.body?.match(/^(?:closes|refs) #(\d+)/im)?.[1];
+  const number = missionNumber(pr);
   const issue = number && github.find(`repos/${repository}/issues/${number}`);
   return { number, issue: issue && !issue.pull_request ? issue : undefined };
+}
+
+/**
+ * Verdicts of the other pull requests that try the same work and never merged, open ones included: same mission, or a
+ * commit already reviewed there. Without them, a new pull request would start again from zero.
+ */
+export function readVerdictsElsewhere({ github, repository, number, mission, base, sha, key }) {
+  const here = `repos/${repository}`;
+  const pages = (path, list) => readPages((page) => list(github.api('GET', `${here}/${path}per_page=100&page=${page}`)));
+  const commits = new Set(pages(`compare/${base}...${sha}?`, (answer) => answer.commits).map((commit) => commit.sha));
+  return pages('pulls?state=all&', (pulls) => pulls)
+    .filter((pr) => pr.number !== number && !pr.merged_at)
+    .flatMap((pr) => {
+      const verdicts = pullRequest({ github, repository, number: pr.number, key }).readVerdicts(readReviews(github, repository, pr.number));
+      // The mission is also in the signed verdicts: a description can be edited, even once closed.
+      const same = mission && [missionNumber(pr), ...verdicts.map((found) => found.mission)].includes(mission);
+      return same || verdicts.some((found) => commits.has(found.sha)) ? verdicts : [];
+    });
+}
+
+/** Every page of a list, until an empty one. */
+function readPages(read) {
+  const all = [];
+  for (let page = 1, found; page === 1 || found.length > 0; page += 1) {
+    found = read(page);
+    all.push(...found);
+  }
+  return all;
 }
 
 /** Every review, oldest first: missing the last ones would mean missing the owner's. */
@@ -86,12 +117,7 @@ function readApprovalsDismissedBy(account, { github, repository, number }) {
 
 /** Everything that happened to the pull request. GitHub keeps two histories, "events" and "timeline". */
 function readHistory(github, repository, number, name) {
-  const history = [];
-  for (let page = 1, events; page === 1 || events.length > 0; page += 1) {
-    events = github.api('GET', `repos/${repository}/issues/${number}/${name}?per_page=100&page=${page}`);
-    history.push(...events);
-  }
-  return history;
+  return readPages((page) => github.api('GET', `repos/${repository}/issues/${number}/${name}?per_page=100&page=${page}`));
 }
 
 /**

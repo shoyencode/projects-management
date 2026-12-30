@@ -25,7 +25,7 @@ const paged = (list) => (path) => {
   return list.slice((page - 1) * 100, page * 100);
 };
 
-async function run({ brief = {}, verification = 'success', reviews = [], during = [], runs = [RUN], target = 'main', events = [], timeline = [], settings = { agentsAccount: 'agents' }, answer = ANSWER, merged = true, head = 'abc', moved = {}, pr = {} } = {}) {
+async function run({ brief = {}, verification = 'success', reviews = [], during = [], runs = [RUN], target = 'main', events = [], timeline = [], settings = { agentsAccount: 'agents' }, answer = ANSWER, merged = true, head = 'abc', moved = {}, pr = {}, others = [], commits = ['abc'] } = {}) {
   let reviewed = 0;
   const github = fakeGitHub({
     [`GET ${HERE}/pulls/7`]: () => ({ state: 'open', title: 'feat: button', body: 'Closes #4\n', head: { sha: head, ref: 'claude/button' }, base: { ref: target }, ...pr, ...(reviewed > 0 && moved) }),
@@ -33,6 +33,10 @@ async function run({ brief = {}, verification = 'success', reviews = [], during 
       const page = Number(new URLSearchParams(path.split('?')[1]).get('page') ?? 1);
       return [...reviews, ...(reviewed > 0 ? during : [])].slice((page - 1) * 100, page * 100);
     },
+    // The list also gives this pull request itself.
+    [`GET ${HERE}/pulls\\?state=all&.*`]: paged([{ number: 7, body: 'Closes #4', merged_at: null }, ...others]),
+    ...Object.fromEntries(others.map(({ number, reviews: found }) => [`GET ${HERE}/pulls/${number}/reviews.*`, paged(found)])),
+    [`GET ${HERE}/compare/base...abc\\?.*`]: (path) => ({ commits: paged(commits.map((sha) => ({ sha })))(path) }),
     [`GET ${HERE}/actions/runs\\?.*`]: { workflow_runs: runs },
     [`GET ${HERE}/issues/7/events.*`]: paged(events),
     [`GET ${HERE}/issues/7/timeline.*`]: paged(timeline),
@@ -140,7 +144,66 @@ test('gives up after three reviews, without using more quota', async () => {
   const reviews = ['x', 'y', 'z'].map((sha) => verdict({ verdict: 'fix' }, { sha }));
   assert.match((await run({ reviews: reviews.slice(1), answer: REFUSAL })).reviews[0], /3 of 3/);
   const blocked = await run({ reviews });
-  assert.deepEqual([blocked.reviewed, blocked.labels, blocked.merges], [0, ['blocked'], []]);
+  assert.deepEqual([blocked.reviewed, blocked.labels, blocked.statuses, blocked.merges], [0, ['blocked'], ['pending'], []]);
+  assert.match(blocked.result, /^Waiting for the approval of owner: 3 reviews used\. It allows one more/);
+});
+
+test('past the maximum, an approval of the owner allows one review, of the commit they approved', async () => {
+  const reviews = ['x', 'y', 'z'].map((sha) => verdict({ verdict: 'fix' }, { sha }));
+  const more = await run({ reviews: [...reviews, APPROVAL] });
+  assert.deepEqual([more.reviewed, more.labels, more.merges.length], [1, [], 1]);
+  const again = await run({ reviews: [...reviews, APPROVAL], answer: REFUSAL });
+  assert.deepEqual([again.reviewed, again.statuses, again.merges], [1, ['failure'], []]);
+  assert.match(again.reviews[0], /4 of 4/);
+  // Used: neither the same commit nor the next one gets another review.
+  const used = [...reviews, APPROVAL, { user: BOT, body: again.reviews[0] }];
+  assert.equal((await run({ reviews: used })).reviewed, 0);
+  const last = verdict({ verdict: 'fix' }, { sha: 'w' });
+  for (const [answers, runs] of [
+    [[{ ...APPROVAL, commit_id: 'w' }], [RUN]],
+    [[APPROVAL], [{ ...RUN, head_sha: 'w' }]], // Moved by GitHub to the new commit.
+    [[{ ...APPROVAL, user: { login: 'agents' } }], [RUN]],
+    [[{ ...APPROVAL, user: BOT }], [RUN]],
+    [[{ ...APPROVAL, state: 'DISMISSED' }], [RUN]],
+    [[APPROVAL, { ...APPROVAL, state: 'CHANGES_REQUESTED' }], [RUN]],
+    [[], [RUN]],
+  ]) {
+    const held = await run({ reviews: [...reviews, last, ...answers], runs });
+    assert.deepEqual([held.reviewed, held.statuses, held.merges], [0, ['pending'], []], JSON.stringify(answers));
+  }
+});
+
+test('a new pull request goes on with the count of those that tried the same work and never merged', async () => {
+  const fixes = (number, shas, more) => shas.map((sha) => verdict({ verdict: 'fix', ...more }, { sha, number }));
+  const closed = { number: 5, body: 'Refs #4', merged_at: null, reviews: fixes(5, ['x', 'y']) };
+  assert.match((await run({ others: [closed], answer: REFUSAL })).reviews[0], /3 of 3/);
+  const full = { ...closed, reviews: fixes(5, ['x', 'y', 'z']) };
+  const many = Array(100).fill({ number: 6, body: 'Closes #9', merged_at: null, reviews: [] });
+  for (const [others, more] of [
+    [[full]],
+    [[...many, full]], // On the second page.
+    [[{ ...full, body: 'Closes #004' }]],
+    [[closed, { ...closed, number: 8, reviews: fixes(8, ['z']) }]],
+    [[closed], { reviews: fixes(7, ['z']) }],
+    [[{ ...full, body: 'Closes #9' }], { commits: [...Array(100).fill('other'), 'y', 'abc'] }], // Same code, another mission.
+    [[{ ...full, body: null, reviews: fixes(5, ['x', 'y', 'z'], { mission: '4' }) }]], // Its description changed since.
+  ]) {
+    const held = await run({ others, ...more });
+    assert.deepEqual([held.reviewed, held.labels, held.merges], [0, ['blocked'], []]);
+    assert.equal((await run({ others, ...more, reviews: [...(more?.reviews ?? []), APPROVAL] })).reviewed, 1);
+  }
+  for (const [other, more] of [
+    [{ ...full, merged_at: '2026-12-28T20:00:00Z' }], // An agreement was found.
+    [{ ...full, body: 'Closes #40' }],
+    [{ ...full, body: null }, { pr: { body: 'Bumps vite.', user: { login: 'dependabot[bot]' } } }], // No mission is not the same mission.
+    [{ ...full, reviews: full.reviews.map((review) => ({ ...review, user: { login: 'agents' } })) }],
+    [{ ...full, reviews: fixes(9, ['x', 'y', 'z']) }], // Copied from another pull request.
+    [{ ...full, reviews: ['x', 'y', 'z'].map((sha) => verdict({ verdict: 'ok' }, { sha, number: 5 })) }],
+  ]) {
+    assert.equal((await run({ others: [other], ...more })).merges.length, 1);
+  }
+  // Each verdict keeps its mission, signed.
+  assert.match((await run()).reviews[0], /"mission":"4"/);
 });
 
 test('waits when the quota is used up, and never merges when the review fails', async () => {
