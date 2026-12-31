@@ -23,6 +23,7 @@ const shared = { github, repository, url: `${env.GITHUB_SERVER_URL}/${repository
 async function first(number) {
   const { result, brief } = await prepare(number, {
     ...shared,
+    agentsAccountId: settings.agentsAccountId,
     state: env.STATE,
     hosting: env.HOSTING,
     withoutApproval,

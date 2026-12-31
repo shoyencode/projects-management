@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { readFile, rename, rm, symlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { AGENTS, DEPENDABOT, OWNER, STRANGERS } from '../testing/accounts.mjs';
 import { fakeGitHub } from '../testing/fake-github.mjs';
 import { createRepository } from '../testing/pending-repository.mjs';
 import { prepare } from './prepare.mjs';
@@ -48,7 +49,7 @@ const change = (file) => {
 
 async function run({ pr = {}, files = ['src/App.tsx'], state = 'active', hosting, withoutApproval, testsWithoutApproval, conditions = CONDITIONS, reviews = [], main = {}, branch = {}, routes = {}, merged = { normal: true, content: '[]' }, readAfterMerge = async () => ({ tests: [], files: files.flatMap(change), ...merged }) } = {}) {
   const github = fakeGitHub({
-    [`GET ${HERE}/pulls/7`]: { state: 'open', draft: false, mergeable: true, body: DESCRIPTION, user: { login: 'agents' }, head: { sha: 'abc' }, base: { ref: 'main' }, ...pr },
+    [`GET ${HERE}/pulls/7`]: { state: 'open', draft: false, mergeable: true, body: DESCRIPTION, user: AGENTS, head: { sha: 'abc' }, ...pr, base: { ref: 'main', repo: { owner: OWNER }, ...pr.base } },
     [`GET ${HERE}/git/ref/heads/main`]: { object: { sha: 'base' } },
     ...objects('base', { 'conditions.json': conditions, '.github/CODEOWNERS': '/package.json @owner\n/conditions.json @owner\n', ...main }),
     ...objects('abc', branch),
@@ -57,7 +58,7 @@ async function run({ pr = {}, files = ['src/App.tsx'], state = 'active', hosting
     ...routes,
     [`GET ${HERE}/pulls/7/reviews.*`]: reviews,
   });
-  const { result, brief } = await prepare(7, { github, repository: 'owner/app', state, hosting, withoutApproval, testsWithoutApproval, url: 'https://example.com', readAfterMerge });
+  const { result, brief } = await prepare(7, { github, repository: 'owner/app', agentsAccountId: AGENTS.id, state, hosting, withoutApproval, testsWithoutApproval, url: 'https://example.com', readAfterMerge });
   const sent = (path) => github.calls.filter((call) => call.method === 'POST' && call.path === `${HERE}/${path}`).map(({ body }) => body);
   return { result, brief, statuses: sent('statuses/abc').map((status) => status.state), reviews: sent('pulls/7/reviews').map(({ body }) => body) };
 }
@@ -94,6 +95,29 @@ test('does nothing for a draft, a closed pull request, another branch, a pause o
   assert.deepEqual([conflict.brief, conflict.statuses], [undefined, ['failure']]);
 });
 
+test('refuses the pull request of a stranger before anything else, and says it once', async () => {
+  for (const user of STRANGERS) {
+    // Paused, broken rules, conflict: who opened it comes first.
+    for (const more of [{}, { state: 'paused' }, { pr: { user, mergeable: false, body: '' } }]) {
+      const refused = await run({ pr: { user }, withoutApproval: ['owner/app'], hosting: 'none', readAfterMerge: () => assert.fail('its code was read'), ...more });
+      assert.deepEqual([refused.brief, refused.statuses], [undefined, []]); // The commit may be one of ours.
+      assert.match(refused.reviews[0], /Refused: only the owner, the agents and Dependabot/);
+      const again = await run({ pr: { user, head: { sha: 'new' } }, reviews: [{ user: { login: 'github-actions[bot]' }, body: refused.reviews[0] }] });
+      assert.deepEqual([again.brief, again.reviews], [undefined, []]);
+    }
+  }
+});
+
+test('handles the pull requests of the owner, the agents and Dependabot, by number and not by name', async () => {
+  for (const user of [OWNER, AGENTS, DEPENDABOT, { ...AGENTS, login: 'renamed' }]) assert.ok((await run({ pr: { user } })).brief, user.login);
+});
+
+test('knows the number of the account of the agents, and the gate gives it to its first step', async () => {
+  const { gate } = JSON.parse(await readFile(new URL('../settings.json', import.meta.url), 'utf8'));
+  assert.ok(Number.isInteger(gate.agentsAccountId));
+  assert.match(await readFile(new URL('gate.mjs', import.meta.url), 'utf8'), /agentsAccountId: settings\.agentsAccountId,/);
+});
+
 test('refuses broken rules before running anything, and says it once per commit', async () => {
   const refused = await run({ pr: { body: 'Closes #4' } });
   assert.deepEqual([refused.brief, refused.statuses], [undefined, ['failure']]);
@@ -109,7 +133,7 @@ test('refuses a mission that does not exist, or that is a pull request', async (
     assert.match(refused.reviews[0], /Broken rules\n\n- The mission #\d+ is not an issue of this repository/);
   }
   // Dependabot has no mission, and quotes the descriptions of others.
-  for (const body of ['Bumps vite.', 'Closes #999']) assert.ok((await run({ pr: { body, user: { login: 'dependabot[bot]' } } })).brief);
+  for (const body of ['Bumps vite.', 'Closes #999']) assert.ok((await run({ pr: { body, user: DEPENDABOT } })).brief);
   // No answer is not a missing mission: the gate fails, without a verdict.
   const routes = { [`GET ${HERE}/issues/4`]: () => { throw new Error('HTTP 502'); } };
   await assert.rejects(run({ routes }), /502/);

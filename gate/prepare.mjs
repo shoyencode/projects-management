@@ -2,7 +2,7 @@
 
 import { createHash } from 'node:crypto';
 import { readConditions } from './conditions.mjs';
-import { isRobot, pullRequest, readMission } from './pr.mjs';
+import { isRobot, isStranger, pullRequest, readMission, readReviews, STRANGER } from './pr.mjs';
 import { examine, forbiddenFiles, onlyTests } from './rules.mjs';
 
 const PENDING = 'specs/pending.json';
@@ -13,12 +13,17 @@ const CONFLICT = 'Conflict with main: bring the branch up to date.';
  * @param {string[]} tools.testsWithoutApproval  Those where a change of tests alone merges without the owner.
  * @returns {Promise<{ result: string, brief?: object }>} brief: what the next steps need, if they must run.
  */
-export async function prepare(number, { github, repository, state, hosting, url, readAfterMerge, withoutApproval = [], testsWithoutApproval = [] }) {
+export async function prepare(number, { github, repository, agentsAccountId, state, hosting, url, readAfterMerge, withoutApproval = [], testsWithoutApproval = [] }) {
   const here = `repos/${repository}`;
   const pr = github.api('GET', `${here}/pulls/${number}`);
   const sha = pr.head.sha;
   if (pr.state !== 'open' || pr.draft || pr.base.ref !== 'main') return { result: 'Closed, draft, or not aimed at main: nothing to do.' };
   const { setStatus, post, readVerdicts } = pullRequest({ github, repository, number, sha, url });
+  if (isStranger(pr, agentsAccountId)) {
+    // Said once, and not on the commit: it may be one of ours, whose own pull request shows that status.
+    if (!readVerdicts(readReviews(github, repository, number)).some((verdict) => verdict.refused)) post(`### ${STRANGER}`, { refused: true });
+    return { result: STRANGER };
+  }
   if (state !== 'active') return { result: setStatus('pending', 'Project paused: merges resume with it.') };
   if (pr.mergeable === false) return { result: setStatus('failure', CONFLICT) };
 

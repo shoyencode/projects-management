@@ -6,7 +6,8 @@
     "model": "opus",
     "effort": "medium",
     "claudeCode": "2.1.358",
-    "agentsAccount": "shoyenbot"
+    "agentsAccount": "shoyenbot",
+    "agentsAccountId": 374377112
   },
   "approvals": {
     "perDay": 100
