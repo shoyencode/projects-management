@@ -111,4 +111,6 @@ The factory token, the approval token and the Claude token last one year. To rep
 
 Step 3 only changes the copy of the factory. Each project keeps the old value until the factory gives it the new one: on its `new-repo` request, already closed, remove the label `new-repo`, then add it back. The factory also renews the key of the merge gate, sets the project to active and puts the staging online again.
 
+The same gesture takes the hosting away from a project that has no application: first add the line `Hosting: none` to the text of its request. Do it while no check of a pull request runs there: its merge would still start a deployment, which fails without the key and opens an issue. The factory then deletes the Cloudflare key of that repository, and merges start no deployment. An application already online stays there until the label `delete-app`. To give the hosting back, remove the line and add the label **yourself**: a version that you approved meanwhile can then go to production.
+
 For the Cloudflare token, in this order: step 3, the label on the request of every project online, a successful deployment to staging, then delete the old token in Cloudflare.

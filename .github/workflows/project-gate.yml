@@ -23,6 +23,7 @@ jobs:
           STEP: prepare
           PR: ${{ inputs.pr }}
           STATE: ${{ vars.STATE }}
+          HOSTING: ${{ vars.HOSTING }} # Set by the factory for a project without an application, otherwise empty.
           GITHUB_TOKEN: ${{ github.token }}
 
   verify: # Runs the code of the pull request: no secret, read-only access, no cache to poison.

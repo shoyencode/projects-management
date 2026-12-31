@@ -60,6 +60,15 @@ test('reads a request, whatever the Markdown around it', () => {
   }
 });
 
+test('only takes "none" as a hosting', () => {
+  const read = (line) => () => readRequest(`${request.issue.body}\n${line}`).hosting;
+  // projects/main.md shows the line between backquotes.
+  for (const line of ['Hosting: none', '- **Hosting**: None', '`Hosting: none`', '+ Hosting: none', '4. Hosting: `none`\r\n']) assert.equal(read(line)(), 'none', line);
+  // Ignored, one of these would give the key of the host without a word.
+  for (const line of ['Hosting: nothing', 'Hosting: cloudflare', 'Hosting: none for now', 'Hosting:', 'Hosting none', '`Hosting` = none', '_Hosting_: none', '__Hosting__: none']) assert.throws(read(line), /can only say "none"/, line);
+  assert.equal(read('It needs no hosting: none at all')(), undefined);
+});
+
 test('keeps the validated outline only', () => {
   assert.equal(readOutline(SHEET.body), 'A single page.');
   assert.equal(readOutline('Free text'), 'Free text');
@@ -83,6 +92,59 @@ test('creates a repository, files first and rules last', async () => {
   assert.deepEqual(run.agents.actions(), ['PATCH user/repository_invitations/77']);
   assert.match(messages(run, 9)[0], /Repository ready: `owner\/plants`/);
   assert.equal(readRepo([{ user: { login: 'github-actions[bot]' }, body: messages(run, 4)[0] }]), 'owner/plants');
+});
+
+const withoutHosting = { ...request, issue: { ...request.issue, body: `${request.issue.body}\nHosting: none` } };
+const ENVIRONMENTS = `${REPO}/environments`;
+const EXISTING = { [`GET ${REPO}`]: { homepage: 'https://github.com/owner/factory/issues/4' }, [`GET ${REPO}/contents/.*`]: {} };
+
+test('gives a project with an application its key and its staging, as long as nothing says otherwise', async () => {
+  const run = setUp();
+  await handle(request, run, context);
+  const actions = run.github.actions();
+  assert.ok(actions.includes('SECRET owner/plants/staging/HOST'));
+  assert.equal(actions.at(-1), `POST ${REPO}/actions/workflows/deploy.yml/dispatches`);
+  assert.doesNotMatch(actions.join(), /HOSTING|environments\/.*\/secrets/);
+});
+
+test('gives a project without hosting no key of the host, starts no deployment, and still limits its environments', async () => {
+  const run = setUp({ github: { [`GET ${ENVIRONMENTS}/staging/secrets.*`]: { secrets: [] } } });
+  await handle(withoutHosting, run, context);
+  const actions = run.github.actions();
+  assert.doesNotMatch(JSON.stringify(run.github.calls), /secret-host|deploy\.yml\/dispatches/);
+  assert.equal(run.github.calls.find(({ path }) => path === 'owner/plants/HOSTING').body, 'none');
+  assert.ok(actions.includes('SECRET owner/plants/gate/CLAUDE_CODE_OAUTH_TOKEN'));
+  assert.ok(actions.includes(`POST ${ENVIRONMENTS}/staging/deployment-branch-policies`));
+  assert.ok(!actions.some((action) => action.startsWith('DELETE') && action.includes('/secrets/')));
+  for (const number of [4, 9]) assert.match(messages(run, number)[0], /No hosting/);
+  assert.doesNotMatch(messages(run, 9)[0], /undefined|Staging/);
+  assert.equal(readRepo([{ user: { login: 'github-actions[bot]' }, body: messages(run, 4)[0] }]), 'owner/plants');
+});
+
+test('takes the hosting away from an existing project: the gate knows first, and only the key of the host goes', async () => {
+  const run = setUp({ github: { ...EXISTING, [`GET ${ENVIRONMENTS}/staging/secrets.*`]: { secrets: [{ name: 'HOST' }, { name: 'OTHER' }] } } });
+  await handle(withoutHosting, run, context);
+  const actions = run.github.actions();
+  assert.deepEqual(actions.filter((action) => action.includes('/secrets/')), [`DELETE ${ENVIRONMENTS}/staging/secrets/HOST`]);
+  // The application is not removed: the sheet must not say that nothing is online.
+  assert.match(messages(run, 4)[0], /An application already online stays there, without updates/);
+  assert.ok(actions.indexOf('VARIABLE owner/plants/HOSTING') < actions.indexOf(`DELETE ${ENVIRONMENTS}/staging/secrets/HOST`));
+});
+
+test('gives the hosting back when the line is gone, to the owner only', async () => {
+  const github = { ...EXISTING, [`GET ${REPO}/actions/variables/HOSTING`]: { value: 'none' } };
+  // The last one is an old label of the owner, run again by someone else.
+  for (const [sender, attempt] of [[undefined, '1'], [{ login: 'agents' }, '1'], [{ login: 'owner' }, '2'], [{ login: 'owner' }, undefined]]) {
+    const refused = setUp({ github });
+    await assert.rejects(handle({ ...request, sender }, refused, { ...context, attempt }), /Only the owner/);
+    assert.doesNotMatch(refused.github.actions().join(), /HOSTING|SECRET|deploy\.yml/);
+  }
+  const run = setUp({ github });
+  await handle({ ...request, sender: { login: 'owner' } }, run, context);
+  const actions = run.github.actions();
+  assert.ok(actions.includes(`DELETE ${REPO}/actions/variables/HOSTING`));
+  assert.ok(actions.includes('SECRET owner/plants/staging/HOST'));
+  assert.equal(actions.at(-1), `POST ${REPO}/actions/workflows/deploy.yml/dispatches`);
 });
 
 test('never shows a secret in an answer', async () => {

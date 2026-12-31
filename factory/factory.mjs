@@ -8,6 +8,7 @@ import { createRepo } from './create-repo.mjs';
 import { connect } from './github.mjs';
 import { STATES, changeState, deleteApp } from './project-state.mjs';
 
+const NO_HOSTING = 'No hosting: merges put nothing online, and the repository holds no key of the host. An application already online stays there, without updates.';
 const MARKER = /<!-- factory: (\{.*?\}) -->/;
 
 /** Reads "Name: value" lines, whatever the Markdown around them. */
@@ -22,7 +23,12 @@ export function readRequest(body) {
     throw new Error('The line "Name: …" is missing, with 3 to 40 lowercase letters, digits or hyphens.');
   }
   if (!description || description.length > 200) throw new Error('The line "Description: …" is missing, with 200 characters at most.');
-  return { sheet: Number(sheet), name, description };
+  // Optional, so a line that is not understood must stop here: ignored, it would give the key of the host.
+  const hosting = body.match(/^[^a-z\n]*hosting(?![a-z])(.*)$/im)?.[1];
+  if (hosting !== undefined && !/^[\s*`]*:[\s*`]*none[\s*`]*$/i.test(hosting)) {
+    throw new Error('The line "Hosting: …" can only say "none". Leave it out for a project with an application.');
+  }
+  return { sheet: Number(sheet), name, description, ...(hosting !== undefined && { hosting: 'none' }) };
 }
 
 export function readOutline(body) {
@@ -52,11 +58,13 @@ export async function handle(event, tools, context) {
     const { repo, staging } = await createRepo(tools, {
       ...context.creation,
       ...request,
+      // Anyone who can write here can run an old event of the owner again: only a first run shows what they want now.
+      byOwner: event.sender?.login === context.creation.owner && context.attempt === '1',
       sheetUrl: `https://github.com/${context.repository}/issues/${request.sheet}`,
       outline: readOutline(sheet.body ?? ''),
     });
-    comment(request.sheet, `Repository of the project: https://github.com/${repo}\nStaging: ${staging}\n\n<!-- factory: ${JSON.stringify({ repo })} -->`);
-    comment(issue.number, `Repository ready: \`${repo}\`\nStaging: ${staging} (online in a few minutes)`);
+    comment(request.sheet, `Repository of the project: https://github.com/${repo}\n${staging ? `Staging: ${staging}` : NO_HOSTING}\n\n<!-- factory: ${JSON.stringify({ repo })} -->`);
+    comment(issue.number, `Repository ready: \`${repo}\`\n${staging ? `Staging: ${staging} (online in a few minutes)` : NO_HOSTING}`);
     local.api('PATCH', `${here}/issues/${issue.number}`, { state: 'closed' });
     return;
   }
