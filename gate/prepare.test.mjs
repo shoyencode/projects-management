@@ -46,7 +46,7 @@ const change = (file) => {
   return [...(previous ? [{ path: previous, lines: 0, removed: true }] : []), { path: filename, lines: changes, removed: status === 'removed' }];
 };
 
-async function run({ pr = {}, files = ['src/App.tsx'], state = 'active', hosting, conditions = CONDITIONS, reviews = [], main = {}, branch = {}, routes = {}, merged = { normal: true, content: '[]' }, readAfterMerge = async () => ({ tests: [], files: files.flatMap(change), ...merged }) } = {}) {
+async function run({ pr = {}, files = ['src/App.tsx'], state = 'active', hosting, withoutApproval, conditions = CONDITIONS, reviews = [], main = {}, branch = {}, routes = {}, merged = { normal: true, content: '[]' }, readAfterMerge = async () => ({ tests: [], files: files.flatMap(change), ...merged }) } = {}) {
   const github = fakeGitHub({
     [`GET ${HERE}/pulls/7`]: { state: 'open', draft: false, mergeable: true, body: DESCRIPTION, user: { login: 'agents' }, head: { sha: 'abc' }, base: { ref: 'main' }, ...pr },
     [`GET ${HERE}/git/ref/heads/main`]: { object: { sha: 'base' } },
@@ -57,7 +57,7 @@ async function run({ pr = {}, files = ['src/App.tsx'], state = 'active', hosting
     ...routes,
     [`GET ${HERE}/pulls/7/reviews.*`]: reviews,
   });
-  const { result, brief } = await prepare(7, { github, repository: 'owner/app', state, hosting, url: 'https://example.com', readAfterMerge });
+  const { result, brief } = await prepare(7, { github, repository: 'owner/app', state, hosting, withoutApproval, url: 'https://example.com', readAfterMerge });
   const sent = (path) => github.calls.filter((call) => call.method === 'POST' && call.path === `${HERE}/${path}`).map(({ body }) => body);
   return { result, brief, statuses: sent('statuses/abc').map((status) => status.state), reviews: sent('pulls/7/reviews').map(({ body }) => body) };
 }
@@ -231,6 +231,60 @@ test('gives the gate the variable that the factory sets', async () => {
   const read = (path) => readFile(new URL(path, import.meta.url), 'utf8');
   assert.match(await read('../.github/workflows/project-gate.yml'), /STEP: prepare\n(?: +[A-Z_]+: .*\n)* +HOSTING: \$\{\{ vars\.HOSTING \}\}/);
   assert.match(await read('gate.mjs'), /hosting: env\.HOSTING/);
+});
+
+const LISTED = { withoutApproval: ['owner/app'] };
+const ALONE = { ...LISTED, hosting: 'none' };
+
+test('a project of the list waits for nothing that holds the others back', async () => {
+  const deleted = { tests: [], testsBefore: [{ path: 'specs/home.spec.ts', content: "test('Shows', async () => {});" }] };
+  for (const [change, reason] of [
+    [{ files: ['package.json'], main: { 'package.json': {} }, branch: { 'package.json': {} } }, /reserved files \(package\.json\)/],
+    [{ files: ['docs/PRODUCT.md'] }, /reserved files \(docs\/PRODUCT\.md\)/],
+    [{ files: ['specs/support.ts'] }, /reserved files \(specs\/support\.ts\)/],
+    [{ files: [{ filename: 'src/App.tsx', changes: 401 }] }, /401 changed lines/],
+    [{ files: ['specs/home.spec.ts'], merged: { normal: true, content: '[]', ...deleted } }, /acceptance test deleted/],
+  ]) {
+    const { brief } = await run({ ...change, ...ALONE });
+    assert.deepEqual([brief.alone, brief.sensitive], [true, []]);
+    // With hosting, a version could go online without the owner: the list has no effect.
+    for (const hosting of [undefined, '', 'None']) assert.match((await run({ ...change, ...LISTED, hosting })).brief.sensitive.join(), reason);
+    // Another project, or a name that only looks like it.
+    for (const withoutApproval of [undefined, [], ['owner/other', 'owner/app2', 'owner/ap', 'other/app', 'owner/APP']]) {
+      const other = await run({ ...change, withoutApproval, hosting: 'none' });
+      assert.match(other.brief.sensitive.join(), reason);
+      assert.equal('alone' in other.brief, false);
+    }
+  }
+});
+
+test('a project of the list still waits when automatic merges are off', async () => {
+  assert.match((await run({ ...ALONE, conditions: { ...CONDITIONS, autoMerge: false } })).brief.sensitive.join(), /are off/);
+});
+
+test('a project of the list can never change what reaches a key, the conditions, or what its agents obey', async () => {
+  for (const file of [
+    '.github/workflows/gate.yml', '.github/workflows/new.yml', '.github/CODEOWNERS', '.github', '.GitHub/workflows/x.yml', 'conditions.json', 'Conditions.json',
+    '.claude/settings.json', 'Pendula/.claude/settings.json', '.claude', '.mcp.json', 'CLAUDE.md', 'Pendula/CLAUDE.local.md', 'docs/agents.md', 'docs/LEARNINGS.md', '.gitleaks.toml', '.gitleaksignore',
+    { filename: '.github/workflows/gate.yml', status: 'removed' },
+    { filename: 'docs/gate.yml', previous_filename: '.github/workflows/gate.yml', status: 'renamed' },
+    { filename: '.github/workflows/x.yml', previous_filename: 'docs/x.yml', status: 'renamed' },
+  ]) {
+    const change = { files: ['Pendula/Core.lean', file], branch: { 'conditions.json': CONDITIONS } };
+    const refused = await run({ ...change, ...ALONE });
+    assert.deepEqual([refused.brief, refused.statuses], [undefined, ['failure']], JSON.stringify(file));
+    assert.match(refused.reviews[0], /cannot change in a project that merges without approval/);
+    assert.ok((await run(change)).brief);
+  }
+  for (const file of ['github/x.yml', 'docs/conditions.json', '.gitignore', 'my.github/x', 'docs/DECISIONS.md', 'scripts/check.sh']) {
+    assert.ok((await run({ files: [file], ...ALONE })).brief, file);
+  }
+});
+
+test('the list holds Pendula and nothing else, and the gate reads it', async () => {
+  const read = (path) => readFile(new URL(path, import.meta.url), 'utf8');
+  assert.deepEqual(JSON.parse(await read('../settings.json')).withoutApproval, ['shoyencode/pendula']);
+  assert.match(await read('gate.mjs'), /prepare\(number, \{[^}]*\n    withoutApproval,\n/);
 });
 
 const PADDING = ' '.repeat(2 ** 20);

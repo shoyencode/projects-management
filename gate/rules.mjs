@@ -5,8 +5,10 @@ import { posix } from 'node:path';
 // Everything in specs/ can change what the tests really check, whatever its name: Playwright loads support.js before support.ts.
 const isTest = (path) => path.startsWith('specs/') && path !== 'specs/pending.json';
 const isHelper = (path) => isTest(path) && !path.endsWith('.spec.ts');
-/** What a project must do, and what tells its agents how to work: Claude reads the last three in any folder. */
-const isGuide = (path) => path === 'docs/PRODUCT.md' || /(^|\/)(AGENTS\.md|CLAUDE(\.local)?\.md|\.claude)(\/|$)/i.test(path);
+/** What tells the agents how to work: Claude reads it in any folder. */
+const isRule = (path) => /(^|\/)(AGENTS\.md|CLAUDE(\.local)?\.md|\.claude)(\/|$)/i.test(path);
+/** What a project must do, and how. */
+const isGuide = (path) => path === 'docs/PRODUCT.md' || isRule(path);
 const isCode = (path) => !path.startsWith('specs/') && !path.startsWith('docs/');
 
 /**
@@ -52,6 +54,16 @@ export function reservedFiles(codeowners) {
     .filter((line) => line.startsWith('/'))
     .map((line) => line.split(/\s+/)[0].slice(1).replace(/\/$/, ''))
     .map((pattern) => new RegExp(`^${pattern.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replaceAll('*', '[^/]*')}(/|$)`));
+}
+
+/**
+ * What a project that merges without approval can never change: the workflows, the only files that reach a key; the
+ * conditions, which hold the number of reviews, and stop every check when unreadable; what turns the search for secrets off; what its agents obey or start by
+ * itself, because their account reaches every project. Its outline is not there: it only says what to build.
+ */
+export function forbiddenFiles(files) {
+  const fixed = /^(conditions\.json|docs\/LEARNINGS\.md|\.gitleaks(\.toml|ignore))(\/|$)|(^|\/)(\.github|\.mcp\.json)(\/|$)/i;
+  return files.filter(({ path }) => fixed.test(path) || isRule(path)).map(({ path }) => `${path} cannot change in a project that merges without approval. Leave it as it is on main.`);
 }
 
 function section(description, title) {
