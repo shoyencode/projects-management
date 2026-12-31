@@ -47,6 +47,7 @@ Without a repository, no technical lock stops an agent: these rules are instruct
 | Deleting an online application or its data | The owner, with a label from their GitHub account |
 | Anything sent, published or paid for outside | The owner, in the conversation |
 | Sensitive code of a project without hosting listed in `withoutApproval` (`settings.json`) | The agents, under the rules of the gate |
+| A change made only of the free files named below, in a project listed in `testsWithoutApproval` (`settings.json`) | The agents, under the rules of the gate. A deleted or renamed test still waits for the owner |
 | Everything else, staging included | The agents, under the rules of the gate |
 
 For code, GitHub only counts an "Approve" from the owner's account. It comes from the owner, or from the workflow `approve`, which sends it after their click on a card.
