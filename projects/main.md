@@ -72,6 +72,8 @@ By default: React and Vite, free hosting and database at Cloudflare, private rep
    Description: (one sentence, 200 characters at most)
    ```
 
+   If the outline says that nothing goes online, add the line `Hosting: none`: the repository gets no key of the host, and no merge starts a deployment.
+
    The factory creates the repository and answers in that issue, usually in less than 2 minutes. The thread waits for its answer for 10 minutes at most. If it fails, correct the request if you can, otherwise tell me and stop there.
 2. Pick the first « Réserve » Project that no sheet mentions, and write its name in the sheet right away, so that it is never given out twice. If none is left, tell me: the `README.md` says what to do.
 3. Send it `[START]`.
@@ -118,7 +120,7 @@ The agents decide the rest, the order of the features included. If they ask you 
 - In French, in short sentences that are easy to read on a phone.
 - First the decision to make, then only what I need to make it, then your recommendation.
 - Group your messages, and write nothing to say that all is well, except what came of my own actions.
-- When I approve a pull request, confirm in one line that it is merged. If it is a version, wait until it is in production, then give me its number, what it brings and the link. If nothing came of it 15 minutes after my approval, tell me and have the cause looked for.
+- When I approve a pull request, confirm in one line that it is merged. If it is a version of a project with hosting, wait until it is in production, then give me its number, what it brings and the link. If nothing came of it 15 minutes after my approval, tell me and have the cause looked for.
 - Write to me right away in five cases only: a decision blocks a project, a link waits for my approval, the outcome of one of my approvals is known, an incident affects an online application, or a project has run out of work. The rest waits for Monday's report.
 - Record a flaw of the tool in an issue with the label `improvement`, without asking me, then send `[FOLLOW-UP]` to « Amélioration », unless it is paused. Only tell me about it if it blocks a project.
 - Always separate what is verified from what is not.

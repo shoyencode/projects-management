@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { rename, rm, symlink, writeFile } from 'node:fs/promises';
+import { readFile, rename, rm, symlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fakeGitHub } from '../testing/fake-github.mjs';
@@ -46,7 +46,7 @@ const change = (file) => {
   return [...(previous ? [{ path: previous, lines: 0, removed: true }] : []), { path: filename, lines: changes, removed: status === 'removed' }];
 };
 
-async function run({ pr = {}, files = ['src/App.tsx'], state = 'active', conditions = CONDITIONS, reviews = [], main = {}, branch = {}, routes = {}, merged = { normal: true, content: '[]' }, readAfterMerge = async () => ({ tests: [], files: files.flatMap(change), ...merged }) } = {}) {
+async function run({ pr = {}, files = ['src/App.tsx'], state = 'active', hosting, conditions = CONDITIONS, reviews = [], main = {}, branch = {}, routes = {}, merged = { normal: true, content: '[]' }, readAfterMerge = async () => ({ tests: [], files: files.flatMap(change), ...merged }) } = {}) {
   const github = fakeGitHub({
     [`GET ${HERE}/pulls/7`]: { state: 'open', draft: false, mergeable: true, body: DESCRIPTION, user: { login: 'agents' }, head: { sha: 'abc' }, base: { ref: 'main' }, ...pr },
     [`GET ${HERE}/git/ref/heads/main`]: { object: { sha: 'base' } },
@@ -57,7 +57,7 @@ async function run({ pr = {}, files = ['src/App.tsx'], state = 'active', conditi
     ...routes,
     [`GET ${HERE}/pulls/7/reviews.*`]: reviews,
   });
-  const { result, brief } = await prepare(7, { github, repository: 'owner/app', state, url: 'https://example.com', readAfterMerge });
+  const { result, brief } = await prepare(7, { github, repository: 'owner/app', state, hosting, url: 'https://example.com', readAfterMerge });
   const sent = (path) => github.calls.filter((call) => call.method === 'POST' && call.path === `${HERE}/${path}`).map(({ body }) => body);
   return { result, brief, statuses: sent('statuses/abc').map((status) => status.state), reviews: sent('pulls/7/reviews').map(({ body }) => body) };
 }
@@ -214,6 +214,23 @@ test('only deploys what changes the application, and ships a new version', async
   }
   const versions = { main: { 'package.json': { version: '1.0.0' } }, branch: { 'package.json': { version: '1.1.0' } } };
   assert.deepEqual((await run({ files: ['package.json', 'CHANGELOG.md'], ...versions })).brief.targets, ['staging', 'production']);
+});
+
+test('starts no deployment for a project without hosting, and reads its package.json as before', async () => {
+  const versions = { main: { 'package.json': { version: '1.0.0' } }, branch: { 'package.json': { version: '1.1.0' } } };
+  for (const change of [{}, { files: ['package.json'], ...versions }]) {
+    assert.deepEqual((await run({ ...change, hosting: 'none' })).brief.targets, []);
+  }
+  // Removed, it would block the gate for good once the hosting is given back.
+  await assert.rejects(run({ files: ['package.json'], main: versions.main, hosting: 'none' }), SyntaxError);
+  // The variable of a project that has none reaches the gate empty.
+  for (const hosting of [undefined, '']) assert.deepEqual((await run({ files: ['package.json'], ...versions, hosting })).brief.targets, ['staging', 'production']);
+});
+
+test('gives the gate the variable that the factory sets', async () => {
+  const read = (path) => readFile(new URL(path, import.meta.url), 'utf8');
+  assert.match(await read('../.github/workflows/project-gate.yml'), /STEP: prepare\n(?: +[A-Z_]+: .*\n)* +HOSTING: \$\{\{ vars\.HOSTING \}\}/);
+  assert.match(await read('gate.mjs'), /hosting: env\.HOSTING/);
 });
 
 const PADDING = ' '.repeat(2 ** 20);

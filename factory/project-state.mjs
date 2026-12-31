@@ -13,9 +13,15 @@ function open(github, repo) {
 }
 
 /** Only on the owner's own request: `handle` checks who asked. No copy is made: a release would publish it with the repository. */
-export async function deleteApp(tools, { repo }) {
+export async function deleteApp(tools, { owner, repo, sheetUrl }) {
+  const name = repo.split('/')[1];
+  // The name comes from a comment, which others can edit. Only the owner can change what the repository says of its sheet.
+  const details = tools.github.find(`repos/${repo}`);
+  if (details?.full_name !== `${owner}/${name}` || details.homepage !== sheetUrl) {
+    throw new Error(`The repository ${repo} does not belong to this sheet: nothing was deleted.`);
+  }
   const archived = open(tools.github, repo);
-  const deleted = await tools.host.remove(repo.split('/')[1]);
+  const deleted = await tools.host.remove(name);
   if (archived) tools.github.api('PATCH', `repos/${repo}`, { archived: true });
   if (deleted.length === 0) return 'Nothing to delete: the application was not online. The repository stays.';
   return `Deleted, without a copy: ${deleted.join(', ')}. The repository stays. ${tools.host.undoRemoval}`;

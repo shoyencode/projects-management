@@ -9,7 +9,7 @@ const PENDING = 'specs/pending.json';
 const CONFLICT = 'Conflict with main: bring the branch up to date.';
 
 /** @returns {Promise<{ result: string, brief?: object }>} brief: what the next steps need, if they must run. */
-export async function prepare(number, { github, repository, state, url, readAfterMerge }) {
+export async function prepare(number, { github, repository, state, hosting, url, readAfterMerge }) {
   const here = `repos/${repository}`;
   const pr = github.api('GET', `${here}/pulls/${number}`);
   const sha = pr.head.sha;
@@ -76,6 +76,6 @@ export async function prepare(number, { github, repository, state, url, readAfte
   setStatus('pending', 'Checking the conditions.');
   return {
     result: 'Rules respected.',
-    brief: { number, sha, base, commands: conditions.commands, parts, maxReviews: conditions.maxReviews, sensitive, targets },
+    brief: { number, sha, base, commands: conditions.commands, parts, maxReviews: conditions.maxReviews, sensitive, targets: hosting === 'none' ? [] : targets },
   };
 }
