@@ -13,3 +13,10 @@ test('only main reaches the token, and a click never gets a second attempt', asy
   // The name of the run is the record of the click: it must be the click that was received.
   assert.equal(text.match(/^run-name: (.*)$/m)[1], text.match(/^ +CLICK: (.*)$/m)[1]);
 });
+
+test('the texts give the real daily maximum', async () => {
+  const read = (path) => readFile(new URL(`../${path}`, import.meta.url), 'utf8');
+  const { perDay } = JSON.parse(await read('settings.json')).approvals;
+  assert.equal((await read('README.md')).match(/At most (\d+) count in 24 hours/)?.[1], String(perDay));
+  assert.equal((await read('docs/DESIGN.md')).match(/at most (\d+) clicks in 24 hours/)?.[1], String(perDay));
+});
