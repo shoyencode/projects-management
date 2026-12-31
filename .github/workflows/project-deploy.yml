@@ -14,7 +14,7 @@ on:
 jobs:
   build: # Runs the code of the project: no secret, read-only access, no cache to poison.
     if: github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.repository == 'shoyencode/cinedex' && 'ubuntu-slim' || 'ubuntu-latest' }} # Trial on one project: a third of the price.
     timeout-minutes: 10
     permissions:
       contents: read
@@ -45,7 +45,7 @@ jobs:
 
   deploy: # Holds the secrets, so nothing of the project runs here. Its files are only read, and its build is checked first.
     needs: build
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.repository == 'shoyencode/cinedex' && 'ubuntu-slim' || 'ubuntu-latest' }}
     timeout-minutes: 10
     permissions:
       contents: write
