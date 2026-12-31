@@ -107,7 +107,7 @@ test('refuses the pull request of a stranger again, without a review, even in a 
   for (const user of STRANGERS) {
     for (const brief of [{}, { alone: true }]) {
       const refused = await run({ pr: { user }, brief, reviews: [verdict({ verdict: 'ok' }), APPROVAL] });
-      assert.deepEqual([refused.statuses, refused.reviewed, refused.merges, refused.deployments], [['failure'], 0, [], []]);
+      assert.deepEqual([refused.statuses, refused.reviewed, refused.merges, refused.deployments], [[], 0, [], []]); // No status: the commit may be one of ours.
     }
   }
   // Without the number of the agents, nobody unknown passes.

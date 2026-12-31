@@ -23,7 +23,7 @@ export async function decide(brief, { github, reviewer, download, merge, setting
   const pr = github.api('GET', `${here}/pulls/${number}`);
   if (pr.state !== 'open' || pr.head.sha !== sha) return 'The pull request changed meanwhile: another run takes care of it.';
   const { setStatus, post, readVerdicts } = pullRequest({ github, repository, number, sha, url, key });
-  if (isStranger(pr, settings.agentsAccountId)) return setStatus('failure', STRANGER);
+  if (isStranger(pr, settings.agentsAccountId)) return STRANGER;
   if (verification !== 'success') return setStatus('failure', 'Conditions not met. See the check "verify" of the pull request.');
   // Read again: the description may have changed since the fixed rules.
   const { number: mission, issue } = readMission(github, repository, pr);
