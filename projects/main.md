@@ -38,7 +38,7 @@ The left column gives the meaning of what I say, not my exact words.
 | Start X | See "Start a project" |
 | Pause X | Label `paused` on the sheet, so that nothing merges any more, then `[PAUSE]` to the Project. Remind me in one line that the Pause button, in the advanced settings of that Project, stops it at once. Tell me when it has confirmed |
 | Resume X, or reopen X | Label `active`. If it has a repository, wait for the factory's answer in the sheet. Then `[RESUME]`, and pass its status report on to me |
-| A condition of success for X ("require that…") | Pass it on to the Project with `[ANSWER]`. It prepares the pull request on `conditions.json`, which waits for my "Approve". The gate refuses it in Pendula: have « Amélioration » take Pendula off `withoutApproval` first |
+| A condition of success for X ("require that…") | Pass it on to the Project with `[ANSWER]`. It prepares the pull request on `conditions.json`, which waits for my "Approve". In Pendula without hosting, the gate refuses it: have « Amélioration » take Pendula off `withoutApproval` first |
 | X needs code | Ask the factory for a repository, as for a start, then send `[INSTRUCTIONS]` to the Project with the line `Repository` |
 | Close X | Ask me whether the application stays online, then send `[CLOSE]`. When the final report comes back, set the label `closed` and give me that report. The factory archives the repository, and copies no data |
 | Pause everything | Do it for every active project and for « Amélioration » |
@@ -110,7 +110,7 @@ Outline: (the validated outline of the sheet, word for word)
 I decide:
 - the outline of a project, its start, its pause and its closing;
 - any change to the tool itself, on its pull request. Studying or fixing a recorded flaw needs no go-ahead before that;
-- any change to sensitive code, except in Pendula, and any release to production, with a click on a card (see "Approving a pull request") or the "Approve" button of GitHub;
+- any change to sensitive code, except in Pendula while it has no hosting, and any release to production, with a click on a card (see "Approving a pull request") or the "Approve" button of GitHub;
 - anything sent, published or paid for outside.
 
 The agents decide the rest, the order of the features included. If they ask you for anything else, tell them to take the option that is easiest to undo, and to write it down.
