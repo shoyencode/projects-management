@@ -51,7 +51,8 @@ The interface of an application is in English, unless you choose another languag
 2. An ordinary change merges on its own and goes to staging. The link appears in the pull request.
 3. A sensitive change (sign-in, data, money, dependencies, outline of the project, rules of the agents, files shared by the acceptance tests, an acceptance test deleted or renamed, more than 400 lines) waits for your approval. So does a new version for production. After each approval, the coordinator confirms the merge, then the release with its version number and its link.
 4. Pendula is the exception (`withoutApproval` in `settings.json`): nothing waits for your approval there, except what you asked to change. This only holds as long as it has no hosting (`Hosting: none`), so nothing goes to production from there. Its workflows, its conditions and the rules of its agents cannot change at all. To change one of them, take Pendula off this list for a while: its changes then wait for you like the others.
-5. A new project works this way from its first pull request. To approve everything in a project, ask the coordinator: the change waits for your "Approve". Projects created before this became the default keep their own setting.
+5. In Project Monitor, a change of tests alone (`testsWithoutApproval` in `settings.json`) does not wait for you either, whatever its size, unless it deletes or renames a test. This only covers the files that `docs/DESIGN.md` names as free. With any other file in the change, such as `specs/support.ts` or the code, the ordinary rules apply.
+6. A new project works this way from its first pull request. To approve everything in a project, ask the coordinator: the change waits for your "Approve". Projects created before this became the default keep their own setting.
 
 ## Approving with a click
 

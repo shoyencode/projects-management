@@ -47,6 +47,7 @@ Without a repository, no technical lock stops an agent: these rules are instruct
 | Deleting an online application or its data | The owner, with a label from their GitHub account |
 | Anything sent, published or paid for outside | The owner, in the conversation |
 | Sensitive code of a project without hosting listed in `withoutApproval` (`settings.json`) | The agents, under the rules of the gate |
+| A change made only of the free files named below, in a project listed in `testsWithoutApproval` (`settings.json`) | The agents, under the rules of the gate. A deleted or renamed test still waits for the owner |
 | Everything else, staging included | The agents, under the rules of the gate |
 
 For code, GitHub only counts an "Approve" from the owner's account. It comes from the owner, or from the workflow `approve`, which sends it after their click on a card.
@@ -63,6 +64,10 @@ For code, GitHub only counts an "Approve" from the owner's account. It comes fro
 - the gate refuses any change to `.github/`, `.mcp.json`, `conditions.json`, `docs/LEARNINGS.md`, `.gitleaks.toml`, `.gitleaksignore`, and `.claude/`, `CLAUDE.md` or `AGENTS.md` in any folder. Only a workflow of `main` reaches a key. The files of gitleaks can turn the search for secrets off. The rest is obeyed or started by agents whose account reaches every project. To change one of these files, take the project off the list, then put it back: its `CODEOWNERS` counts again meanwhile. A check that began before still merges: to stop one at once, choose "Request changes".
 
 What is lost: only the review stands between an agent and the checks themselves (`scripts/`, `package.json`), the outline, the licence, the dependencies and the most sensitive code. A file such as `.ignore` can also hide others from the search of the reviewer (issue 87). A check weakened once stays weak for every later change. Do not list a project with users, personal data or money.
+
+**Tests without approval.** On December 30, 2026, the owner chose that changes of tests alone no longer wait in Project Monitor, which only they read (`testsWithoutApproval`, in this repository too). Free: `specs/*.spec.ts`, `specs/pending.json`, `specs/fixtures/github.json`, and with them `docs/*.md`, except `SECURITY`, `PRODUCT`, `LEARNINGS`, `GITHUB_KEY` and the rules of the agents. A single other file, or documents alone, bring every rule back. Neither the size of the change nor a subject that the reviewer finds sensitive makes it wait. A deleted or renamed test, a file that its `CODEOWNERS` reserves, "Request changes", `autoMerge: false` and a fourth review still do.
+
+What is lost: a test made weaker under the same title, an existing test listed again in `specs/pending.json`, or test data that hides a mistake, is stopped by the review only. A wrong figure can then reach the owner's screen.
 
 ## From a request to production
 

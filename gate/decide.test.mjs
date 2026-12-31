@@ -354,6 +354,28 @@ test('past the maximum, a project of the list stops instead of asking the owner'
   assert.equal((await run({ brief: ALONE, reviews: [...reviews, APPROVAL] })).merges.length, 1);
 });
 
+test('a change of tests alone merges once green, whatever the reviews find sensitive, and says so', async () => {
+  const brief = { testsAlone: true };
+  const answer = { ...ANSWER, sensitive: true, reason: 'sign-in' };
+  const old = verdict({ verdict: 'fix', sensitive: 'money' }, { sha: 'old' });
+  const done = await run({ brief, answer, reviews: [old], during: [old] });
+  assert.deepEqual([done.statuses, done.merges.length], [['success'], 1]);
+  assert.match(done.reviews[0], /Sensitive, which does not hold a change of tests alone here: sign-in/);
+  const spent = ['x', 'y', 'z'].map((sha) => verdict({ verdict: 'fix' }, { sha }));
+  for (const [more, status] of [
+    [{ verification: 'failure' }, 'failure'],
+    [{ answer: REFUSAL }, 'failure'],
+    [{ reviews: [{ ...APPROVAL, state: 'CHANGES_REQUESTED' }] }, 'pending'],
+    [{ during: [{ ...APPROVAL, state: 'CHANGES_REQUESTED' }] }, 'pending'],
+    [{ brief: { ...brief, sensitive: ['acceptance test deleted'] } }, 'pending'],
+    [{ reviews: spent }, 'pending'], // As before, the owner allows one more review.
+    [{ brief: { testsAlone: false }, answer }, 'pending'],
+  ]) {
+    const held = await run({ brief, ...more });
+    assert.deepEqual([held.statuses, held.merges], [[status], []], JSON.stringify(more));
+  }
+});
+
 test('only counts the approval of the owner, on this very commit, if it still holds', async () => {
   for (const reviews of [
     [{ ...APPROVAL, user: { login: 'agents' } }],

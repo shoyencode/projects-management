@@ -3,9 +3,9 @@
 
 import { hasObjected, isApproved, isRobot, lastAnswer, pullRequest, readMission, readReviews, readVerdictsElsewhere } from './pr.mjs';
 
-function writeReview(answer, sensitive, round, max, alone) {
+function writeReview(answer, sensitive, round, max, free) {
   // Said in every review: the owner's approval covers it, even once a later review no longer sees it.
-  const note = sensitive && `\n\nSensitive, ${alone ? 'which does not hold this project' : 'so the owner must approve'}: ${sensitive}`;
+  const note = sensitive && `\n\nSensitive, ${free ?? 'so the owner must approve'}: ${sensitive}`;
   if (answer.verdict === 'ok') return `### Review: nothing to fix\n\n${answer.summary}${note}`;
   const points = answer.problems.map(
     ({ file, line, problem, proof, fix }, index) => `${index + 1}. **\`${file}:${line}\`**: ${problem}\n   - Proof: ${proof}\n   - Fix: ${fix}`,
@@ -15,7 +15,9 @@ function writeReview(answer, sensitive, round, max, alone) {
 
 export async function decide(brief, { github, reviewer, download, merge, settings, verification, repository, owner, url, key }) {
   /** alone: merges without the owner, unless they asked for changes or "prepare" still found a reason to wait. */
-  const { number, sha, base, maxReviews, targets, alone } = brief;
+  const { number, sha, base, maxReviews, targets, alone, testsAlone } = brief;
+  /** Why a sensitive subject seen by the review does not wait. */
+  const free = alone ? 'which does not hold this project' : testsAlone ? 'which does not hold a change of tests alone here' : undefined;
   const here = `repos/${repository}`;
   const pr = github.api('GET', `${here}/pulls/${number}`);
   if (pr.state !== 'open' || pr.head.sha !== sha) return 'The pull request changed meanwhile: another run takes care of it.';
@@ -29,7 +31,7 @@ export async function decide(brief, { github, reviewer, download, merge, setting
   const readReasons = (reviews, verdict) => [
     ...(hasObjected({ github, repository, number, reviews, owner, agentsAccount: settings.agentsAccount }) ? ['first make the changes they asked for'] : []),
     ...brief.sensitive,
-    ...new Set(alone ? [] : [...readVerdicts(reviews), ...(verdict ? [verdict] : [])].map((found) => found.sensitive).filter(Boolean)),
+    ...new Set(free ? [] : [...readVerdicts(reviews), ...(verdict ? [verdict] : [])].map((found) => found.sensitive).filter(Boolean)),
   ];
   const waitForOwner = (reviews, reasons) => {
     // GitHub may still show the pull request as approved: say why that is not enough.
@@ -63,7 +65,7 @@ export async function decide(brief, { github, reviewer, download, merge, setting
     if (answer.quota) return setStatus('pending', 'Claude quota used up: the next follow-up resumes the review.');
     if (answer.error) return setStatus('error', `Review impossible: ${answer.error}`);
     verdict = { verdict: answer.verdict, sensitive: answer.sensitive ? answer.reason || 'data or access' : '', points: answer.problems.length, mission, extra };
-    post(writeReview(answer, verdict.sensitive, round, Math.max(round, maxReviews), alone), verdict);
+    post(writeReview(answer, verdict.sensitive, round, Math.max(round, maxReviews), free), verdict);
   }
   if (verdict.verdict !== 'ok') return setStatus('failure', `To fix: ${verdict.points} point(s). See the pull request.`);
 
