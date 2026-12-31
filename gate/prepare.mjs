@@ -9,7 +9,7 @@ const PENDING = 'specs/pending.json';
 const CONFLICT = 'Conflict with main: bring the branch up to date.';
 
 /**
- * @param {string[]} tools.withoutApproval  The projects whose changes merge without the owner, by their exact name.
+ * @param {string[]} tools.withoutApproval  The projects whose changes merge without the owner, by their exact name, as long as they have no hosting.
  * @returns {Promise<{ result: string, brief?: object }>} brief: what the next steps need, if they must run.
  */
 export async function prepare(number, { github, repository, state, hosting, url, readAfterMerge, withoutApproval = [] }) {
@@ -61,7 +61,8 @@ export async function prepare(number, { github, repository, state, hosting, url,
   if (mission.number && !mission.issue) refusals.push(`The mission #${mission.number} is not an issue of this repository. Name the issue that this pull request answers.`);
   if (!pending.normal) refusals.push(`${PENDING} must be a normal file in a normal folder, not a link.`);
   if (files.some(({ path, removed }) => path === 'npm-shrinkwrap.json' && !removed)) refusals.push('npm reads npm-shrinkwrap.json instead of package-lock.json. Remove it.');
-  const alone = withoutApproval.includes(repository);
+  // Never with hosting: a version could then go online without the owner, whatever is compared here.
+  const alone = withoutApproval.includes(repository) && hosting === 'none';
   if (alone) refusals.push(...forbiddenFiles(files));
   if (refusals.length > 0) {
     const reviews = github.api('GET', `${here}/pulls/${number}/reviews?per_page=100`);
@@ -77,13 +78,11 @@ export async function prepare(number, { github, repository, state, hosting, url,
     const version = (ref) => JSON.parse(content('package.json', ref)).version;
     if (version(base) !== version(sha)) targets.push('production');
   }
-  if (hosting === 'none') targets.length = 0;
-  if (alone && targets.includes('production')) sensitive.push('new version in production');
   // One machine per part of the acceptance tests. The conditions are met only if every part succeeds.
   const parts = Array.from({ length: conditions.machines }, (_, index) => `${index + 1}/${conditions.machines}`);
   setStatus('pending', 'Checking the conditions.');
   return {
     result: 'Rules respected.',
-    brief: { number, sha, base, commands: conditions.commands, parts, maxReviews: conditions.maxReviews, sensitive, targets },
+    brief: { number, sha, base, commands: conditions.commands, parts, maxReviews: conditions.maxReviews, sensitive, targets: hosting === 'none' ? [] : targets, ...(alone && { alone }) },
   };
 }

@@ -25,7 +25,7 @@ const paged = (list) => (path) => {
   return list.slice((page - 1) * 100, page * 100);
 };
 
-async function run({ brief = {}, verification = 'success', reviews = [], during = [], runs = [RUN], target = 'main', events = [], timeline = [], settings = { agentsAccount: 'agents' }, withoutApproval, answer = ANSWER, merged = true, head = 'abc', moved = {}, pr = {}, others = [], commits = ['abc'] } = {}) {
+async function run({ brief = {}, verification = 'success', reviews = [], during = [], runs = [RUN], target = 'main', events = [], timeline = [], settings = { agentsAccount: 'agents' }, answer = ANSWER, merged = true, head = 'abc', moved = {}, pr = {}, others = [], commits = ['abc'] } = {}) {
   let reviewed = 0;
   const github = fakeGitHub({
     [`GET ${HERE}/pulls/7`]: () => ({ state: 'open', title: 'feat: button', body: 'Closes #4\n', head: { sha: head, ref: 'claude/button' }, base: { ref: target }, ...pr, ...(reviewed > 0 && moved) }),
@@ -65,7 +65,6 @@ async function run({ brief = {}, verification = 'success', reviews = [], during 
         return merged;
       },
       settings,
-      withoutApproval,
       repository: 'owner/app',
       owner: 'owner',
       url: 'https://example.com',
@@ -311,20 +310,17 @@ test('a change once found sensitive waits for the owner, whatever the next revie
   assert.equal((await run({ reviews: [forged] })).merges.length, 1);
 });
 
-const ALONE = ['owner/app'];
+const ALONE = { alone: true }; // From "prepare".
 
 test('a project of the list merges once green, even sensitive, and says that it did not wait', async () => {
   const answer = { ...ANSWER, sensitive: true, reason: 'sign-in' };
   const old = verdict({ verdict: 'fix', sensitive: 'money' }, { sha: 'old' });
-  const done = await run({ withoutApproval: ALONE, answer, reviews: [old], during: [old] });
+  const done = await run({ brief: ALONE, answer, reviews: [old], during: [old] });
   assert.deepEqual([done.reviewed, done.statuses, done.merges.length], [1, ['success'], 1]);
   assert.match(done.reviews[0], /Sensitive, but this project merges without approval: sign-in\n/);
-  // The others wait, whatever the list names.
-  for (const withoutApproval of [undefined, [], ['owner/other', 'owner/app2', 'owner/ap', 'other/app', 'owner/APP']]) {
-    const held = await run({ withoutApproval, answer, reviews: [old] });
-    assert.deepEqual([held.statuses, held.merges], [['pending'], []]);
-    assert.match(held.result, /^Waiting for the approval of owner: money; sign-in$/);
-  }
+  const held = await run({ answer, reviews: [old] });
+  assert.deepEqual([held.statuses, held.merges], [['pending'], []]);
+  assert.match(held.result, /^Waiting for the approval of owner: money; sign-in$/);
 });
 
 test('a project of the list never merges without green checks, a clean review, and what the owner asked for', async () => {
@@ -338,24 +334,24 @@ test('a project of the list never merges without green checks, a clean review, a
     [{ reviews: [objection] }, 'pending'],
     [{ during: [objection] }, 'pending'],
     [{ reviews: [{ ...objection, commit_id: 'old', state: 'DISMISSED' }] }, 'pending'],
-    [{ brief: { sensitive: ['new version in production'] } }, 'pending'], // What "prepare" leaves.
+    [{ brief: { ...ALONE, sensitive: ['automatic merges are off'] } }, 'pending'], // What "prepare" leaves.
   ]) {
-    const held = await run({ withoutApproval: ALONE, ...more });
+    const held = await run({ brief: ALONE, ...more });
     assert.deepEqual([held.statuses, held.merges], [[status], []], JSON.stringify(more));
   }
-  assert.equal((await run({ withoutApproval: ALONE, reviews: [objection, APPROVAL] })).merges.length, 1);
+  assert.equal((await run({ brief: ALONE, reviews: [objection, APPROVAL] })).merges.length, 1);
 });
 
 test('past the maximum, a project of the list stops instead of asking the owner', async () => {
   const reviews = ['x', 'y', 'z'].map((sha) => verdict({ verdict: 'fix' }, { sha }));
   const elsewhere = { others: [{ number: 5, body: 'Refs #4', merged_at: null, reviews: ['x', 'y', 'z'].map((sha) => verdict({ verdict: 'fix' }, { sha, number: 5 })) }] };
   for (const used of [{ reviews }, elsewhere]) {
-    const stopped = await run({ withoutApproval: ALONE, ...used });
+    const stopped = await run({ brief: ALONE, ...used });
     assert.deepEqual([stopped.reviewed, stopped.labels, stopped.statuses, stopped.merges], [0, ['blocked'], ['failure'], []]);
     assert.deepEqual(stopped.shown, [stopped.result]); // Not cut.
   }
   // An approval that nobody asked for still allows one review.
-  assert.equal((await run({ withoutApproval: ALONE, reviews: [...reviews, APPROVAL] })).merges.length, 1);
+  assert.equal((await run({ brief: ALONE, reviews: [...reviews, APPROVAL] })).merges.length, 1);
 });
 
 test('only counts the approval of the owner, on this very commit, if it still holds', async () => {

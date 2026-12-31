@@ -46,7 +46,7 @@ Without a repository, no technical lock stops an agent: these rules are instruct
 | Sensitive code (sign-in, data, money, migrations, dependencies, outline of the project, rules of the agents, files shared by the acceptance tests, an acceptance test deleted or renamed) and release to production | The owner, with a click in the conversation or "Approve" in GitHub |
 | Deleting an online application or its data | The owner, with a label from their GitHub account |
 | Anything sent, published or paid for outside | The owner, in the conversation |
-| Sensitive code of a project listed in `withoutApproval` (`settings.json`) | The agents, under the rules of the gate. A release to production still waits for the owner |
+| Sensitive code of a project without hosting listed in `withoutApproval` (`settings.json`) | The agents, under the rules of the gate |
 | Everything else, staging included | The agents, under the rules of the gate |
 
 For code, GitHub only counts an "Approve" from the owner's account. It comes from the owner, or from the workflow `approve`, which sends it after their click on a card.
@@ -57,8 +57,8 @@ For code, GitHub only counts an "Approve" from the owner's account. It comes fro
 - GitHub writes to the owner without going through an agent. The email often comes after the merge: it helps to undo, not to prevent;
 - at most 40 clicks in 24 hours, refused ones included: the owner gave about 28 approvals on the busiest day. The run, the notice and the review in the pull request keep the record. Agents can delete the run, not the two others.
 
-**A project without approval.** On December 30, 2026, the owner asked that nothing in Pendula waits for them, except its published versions. The list `withoutApproval` is in this repository, so a project cannot add itself. For a project of the list:
-- what would wait merges once the checks and the review are green: reserved files, outline, deleted test, long change, subject that the reviewer finds sensitive. "Request changes" of the owner, `autoMerge: false` and a version that goes to production still wait;
+**A project without approval.** On December 30, 2026, the owner asked that nothing in Pendula waits for them, except its published versions. The list `withoutApproval` is in this repository, so a project cannot add itself. It only counts for a project without hosting (`HOSTING` is `none`): with one, a version could go online without the owner. Without that variable, the ordinary rules come back. For a project of the list:
+- what would wait merges once the checks and the review are green: reserved files, outline, deleted test, long change, subject that the reviewer finds sensitive. "Request changes" of the owner and `autoMerge: false` still wait;
 - after 3 reviews that asked for a fix, the work stops: it starts again as a smaller mission;
 - the gate refuses any change to `.github/`, `.mcp.json`, `conditions.json`, `docs/LEARNINGS.md`, and `.claude/`, `CLAUDE.md` or `AGENTS.md` in any folder. Only a workflow of `main` reaches a key. The rest is obeyed or started by agents whose account reaches every project. To change one of these files, take the project off the list, then put it back: its `CODEOWNERS` counts again meanwhile. A check that began before still merges: to stop one at once, choose "Request changes".
 

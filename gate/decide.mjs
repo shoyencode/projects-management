@@ -13,11 +13,10 @@ function writeReview(answer, sensitive, round, max, alone) {
   return `### Review: to fix (${round} of ${max})\n\n${points.join('\n')}${note}`;
 }
 
-export async function decide(brief, { github, reviewer, download, merge, settings, verification, repository, owner, url, key, withoutApproval = [] }) {
-  const { number, sha, base, maxReviews, targets } = brief;
+export async function decide(brief, { github, reviewer, download, merge, settings, verification, repository, owner, url, key }) {
+  /** alone: merges without the owner, unless they asked for changes or "prepare" still found a reason to wait. */
+  const { number, sha, base, maxReviews, targets, alone } = brief;
   const here = `repos/${repository}`;
-  /** Merges without the owner, unless they asked for changes or "prepare" still found a reason to wait. */
-  const alone = withoutApproval.includes(repository);
   const pr = github.api('GET', `${here}/pulls/${number}`);
   if (pr.state !== 'open' || pr.head.sha !== sha) return 'The pull request changed meanwhile: another run takes care of it.';
   const { setStatus, post, readVerdicts } = pullRequest({ github, repository, number, sha, url, key });

@@ -18,13 +18,14 @@ const repository = env.GITHUB_REPOSITORY;
 const github = connect(env.GITHUB_TOKEN);
 const source = { address: `${env.GITHUB_SERVER_URL}/${repository}.git`, token: env.GITHUB_TOKEN };
 const { gate: settings, withoutApproval } = JSON.parse(await readFile(new URL('../settings.json', import.meta.url), 'utf8'));
-const shared = { github, repository, withoutApproval, url: `${env.GITHUB_SERVER_URL}/${repository}/actions/runs/${env.GITHUB_RUN_ID}` };
+const shared = { github, repository, url: `${env.GITHUB_SERVER_URL}/${repository}/actions/runs/${env.GITHUB_RUN_ID}` };
 
 async function first(number) {
   const { result, brief } = await prepare(number, {
     ...shared,
     state: env.STATE,
     hosting: env.HOSTING,
+    withoutApproval,
     readAfterMerge: (request) => readAfterMerge({ ...request, ...source }),
   });
   if (brief) await appendFile(env.GITHUB_OUTPUT, `brief=${JSON.stringify(brief)}\n`);

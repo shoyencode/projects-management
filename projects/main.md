@@ -38,7 +38,7 @@ The left column gives the meaning of what I say, not my exact words.
 | Start X | See "Start a project" |
 | Pause X | Label `paused` on the sheet, so that nothing merges any more, then `[PAUSE]` to the Project. Remind me in one line that the Pause button, in the advanced settings of that Project, stops it at once. Tell me when it has confirmed |
 | Resume X, or reopen X | Label `active`. If it has a repository, wait for the factory's answer in the sheet. Then `[RESUME]`, and pass its status report on to me |
-| A condition of success for X ("require that…") | Pass it on to the Project with `[ANSWER]`. It prepares the pull request on `conditions.json`, which waits for my "Approve" |
+| A condition of success for X ("require that…") | Pass it on to the Project with `[ANSWER]`. It prepares the pull request on `conditions.json`, which waits for my "Approve". The gate refuses it in Pendula: have « Amélioration » take Pendula off `withoutApproval` first |
 | X needs code | Ask the factory for a repository, as for a start, then send `[INSTRUCTIONS]` to the Project with the line `Repository` |
 | Close X | Ask me whether the application stays online, then send `[CLOSE]`. When the final report comes back, set the label `closed` and give me that report. The factory archives the repository, and copies no data |
 | Pause everything | Do it for every active project and for « Amélioration » |
