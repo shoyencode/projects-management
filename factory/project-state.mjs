@@ -1,6 +1,7 @@
 // Applies the state of a project (label on its sheet) to its repository.
 
 import { TOPIC } from './create-repo.mjs';
+import { startWorkflow } from './github.mjs';
 
 export const STATES = ['ready', 'active', 'paused', 'closed'];
 
@@ -42,7 +43,7 @@ export async function changeState(tools, { repo, state }) {
   // The gate left the open pull requests alone during the pause: have it look at them again.
   const pulls = github.api('GET', `repos/${repo}/pulls?state=open&per_page=100`);
   for (const { number } of pulls) {
-    github.api('POST', `repos/${repo}/actions/workflows/gate.yml/dispatches`, { ref: 'main', inputs: { pr: String(number) } });
+    await startWorkflow(github, repo, 'gate.yml', { pr: String(number) });
   }
   return `Project active. Pull requests checked again: ${pulls.length}.`;
 }

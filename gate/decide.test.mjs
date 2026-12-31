@@ -25,7 +25,7 @@ const paged = (list) => (path) => {
   return list.slice((page - 1) * 100, page * 100);
 };
 
-async function run({ brief = {}, verification = 'success', reviews = [], during = [], runs = [RUN], target = 'main', events = [], timeline = [], settings = { agentsAccount: 'agents' }, answer = ANSWER, merged = true, head = 'abc', moved = {}, pr = {}, others = [], commits = ['abc'] } = {}) {
+async function run({ brief = {}, verification = 'success', reviews = [], during = [], runs = [RUN], target = 'main', events = [], timeline = [], settings = { agentsAccount: 'agents' }, answer = ANSWER, merged = true, head = 'abc', moved = {}, pr = {}, others = [], commits = ['abc'], routes = {} } = {}) {
   let reviewed = 0;
   const github = fakeGitHub({
     [`GET ${HERE}/pulls/7`]: () => ({ state: 'open', title: 'feat: button', body: 'Closes #4\n', head: { sha: head, ref: 'claude/button' }, base: { ref: target }, ...pr, ...(reviewed > 0 && moved) }),
@@ -42,6 +42,7 @@ async function run({ brief = {}, verification = 'success', reviews = [], during 
     [`GET ${HERE}/issues/7/timeline.*`]: paged(timeline),
     [`GET ${HERE}/issues/4`]: { title: 'Button', body: 'Criterion: a button.' },
     [`GET ${HERE}/issues/7`]: { title: 'feat: button', body: 'Closes #7', pull_request: {} },
+    ...routes,
   });
   const merges = [];
   const missions = [];
@@ -118,6 +119,19 @@ test('checks again when main moved on, without a second review', async () => {
   const late = await run({ merged: false });
   assert.deepEqual([late.restarts, late.statuses, late.deployments], [['7'], ['pending'], []]);
   assert.equal((await run({ reviews: [{ user: BOT, body: late.reviews[0] }] })).reviewed, 0);
+});
+
+test('a server error of GitHub neither stops the new check nor the deployment', async (t) => {
+  t.mock.method(globalThis, 'setTimeout', (go) => go());
+  for (const merged of [false, true]) {
+    let failures = 2;
+    const fail = () => {
+      if (failures-- > 0) throw new Error('GitHub, api: gh: Failed to run workflow dispatch (HTTP 500)');
+    };
+    const done = await run({ merged, routes: { [`POST ${HERE}/actions/workflows/.*/dispatches`]: fail } });
+    assert.deepEqual([done.restarts.length, done.deployments.length, done.statuses], merged ? [0, 3, ['success']] : [3, 0, ['pending']]);
+    assert.deepEqual([done.reviewed, done.merges.length], [1, 1]); // Only the start is tried again.
+  }
 });
 
 test('merges nothing without a real mission, even if the description changed after the fixed rules', async () => {
