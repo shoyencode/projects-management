@@ -215,8 +215,10 @@ test('ignores a repository link written by someone else', () => {
   assert.equal(readRepo([{ user: { login: 'agents' }, body: LINK.body.replace('plants', 'other') }, LINK]), 'owner/plants');
 });
 
+const PLANTS = { full_name: 'owner/plants', topics: ['agent-team'], homepage: 'https://github.com/owner/factory/issues/4' };
+
 test('only deletes an application for the owner, without a copy, and says how to undo it', async () => {
-  const github = { [`GET ${REPO}`]: { topics: ['agent-team'], archived: true } };
+  const github = { [`GET ${REPO}`]: { ...PLANTS, archived: true } };
   const refused = setUp({ github, comments: [LINK] });
   await assert.rejects(handle(state('delete-app', 'agents'), refused, context), /Only the owner/);
   assert.deepEqual([refused.hosting, refused.github.actions()], [[], []]);
@@ -227,6 +229,28 @@ test('only deletes an application for the owner, without a copy, and says how to
   assert.match(messages(run, 4)[0], /plants-db \(id 123\).*7 days/);
   assert.deepEqual(run.github.actions(), [`PATCH ${REPO}`, `PATCH ${REPO}`]);
   assert.deepEqual(run.github.calls.at(-1).body, { archived: true });
+});
+
+test('never deletes again when an old request of the owner is started again', async () => {
+  for (const attempt of ['2', undefined]) {
+    const run = setUp({ github: { [`GET ${REPO}`]: PLANTS }, comments: [LINK] });
+    await assert.rejects(handle(state('delete-app', 'owner'), run, { ...context, attempt }), /started again/);
+    assert.deepEqual([run.hosting, run.github.actions()], [[], []]);
+  }
+});
+
+test('never deletes the application of another sheet, whatever the comment says', async () => {
+  // Anyone who can write here can edit the comment of the factory. The last two answer with the right sheet, under another name.
+  const other = { ...PLANTS, full_name: 'owner/other', homepage: 'https://github.com/owner/factory/issues/2', archived: true };
+  for (const [repo, details] of [
+    ['owner/other', other],
+    ['agents/other', { ...PLANTS, full_name: 'agents/other' }],
+    ['owner/other/../plants', PLANTS],
+  ]) {
+    const run = setUp({ github: { [`GET repos/${repo}`]: details }, comments: [{ ...LINK, body: LINK.body.replace('owner/plants', repo) }] });
+    await assert.rejects(handle(state('delete-app', 'owner'), run, context), /does not belong to this sheet/, repo);
+    assert.deepEqual([run.hosting, run.github.actions()], [[], []]);
+  }
 });
 
 test('gives the gate its own key, and nobody else can change main', async () => {

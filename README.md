@@ -50,13 +50,13 @@ The interface of an application is in English, unless you choose another languag
 1. Every piece of work arrives in a pull request. The gate applies its rules, checks the conditions of success of the project itself, then Claude reviews.
 2. An ordinary change merges on its own and goes to staging. The link appears in the pull request.
 3. A sensitive change (sign-in, data, money, dependencies, outline of the project, rules of the agents, files shared by the acceptance tests, an acceptance test deleted or renamed, more than 400 lines) waits for your approval. So does a new version for production. After each approval, the coordinator confirms the merge, then the release with its version number and its link.
-4. Pendula is the exception (`withoutApproval` in `settings.json`): nothing waits for your approval there, except what you asked to change and a version that goes to production. Its workflows, its conditions and the rules of its agents cannot change at all. To change one of them, take Pendula off this list for a while: its changes then wait for you like the others.
+4. Pendula is the exception (`withoutApproval` in `settings.json`): nothing waits for your approval there, except what you asked to change. This only holds as long as it has no hosting (`Hosting: none`), so nothing goes to production from there. Its workflows, its conditions and the rules of its agents cannot change at all. To change one of them, take Pendula off this list for a while: its changes then wait for you like the others.
 5. In Project Monitor, a change of tests alone (`testsWithoutApproval` in `settings.json`) does not wait for you either, whatever its size, unless it deletes or renames a test. Its code waits as in the other projects.
 6. A new project works this way from its first pull request. To approve everything in a project, ask the coordinator: the change waits for your "Approve". Projects created before this became the default keep their own setting.
 
 ## Approving with a click
 
-The coordinator shows you a card with the change, its risk and its exact commit. Your click approves this commit, for a project or for this tool: **it merges at once**, as soon as the checks are green. If the commit changes before your click, a new card is needed. After it, for this tool, your approval stays if the branch only receives the main branch without a conflict. Anything else needs a new card. GitHub sends you an email for every click. At most 40 count in 24 hours (`settings.json`). If a click cannot be passed on, the same card comes back once: click the new one. Your "Approve" button in GitHub always works too.
+The coordinator shows you a card with the change, its risk and its exact commit. Your click approves this commit, for a project or for this tool: **it merges at once**, as soon as the checks are green. If the commit changes before your click, a new card is needed. After it, for this tool, your approval stays if the branch only receives the main branch without a conflict. Anything else needs a new card. GitHub sends you an email for every click. At most 100 count in 24 hours (`settings.json`), until you answer the review of January 13, 2027. If a click cannot be passed on, the same card comes back once: click the new one. Your "Approve" button in GitHub always works too.
 
 **To go back**, tell the coordinator « annule ». Before the merge, your approval is cancelled and the pull request is closed. After it, a new pull request undoes the change, with a card if it must wait for you. This gives back neither lost data nor a secret that leaked, and a version already in production needs a new release.
 
@@ -75,7 +75,7 @@ A chain also says, on a pull request, whether it would have merged it without yo
 
 ## Conditions of success
 
-Every repository has a file `conditions.json`: the commands that must succeed, the number of lines above which you are asked, whether merges are automatic, and whether the acceptance tests are split between two machines when they take too long. To add a condition, ask the coordinator, for example « exige que la page d'accueil de X se charge en moins de 2 secondes ». The change waits for your "Approve".
+Every repository has a file `conditions.json`: the commands that must succeed, the number of lines above which you are asked, whether merges are automatic, and whether the acceptance tests are split between two machines when they take too long. To add a condition, ask the coordinator, for example « exige que la page d'accueil de X se charge en moins de 2 secondes ». The change waits for your "Approve". In Pendula, it must first leave the list `withoutApproval`.
 
 An agent can neither get around this file nor make up a result: the gate reads the version on `main`, runs the commands itself, and is the only one to hold the key that can change `main`.
 
@@ -83,7 +83,7 @@ An agent can neither get around this file nor make up a result: the gate reads t
 
 ## Deleting an application
 
-Add the label `delete-app` to the sheet of the project yourself. The factory deletes the application and its databases, test site included, **without keeping a copy**.
+Add the label `delete-app` to the sheet of the project yourself. The factory deletes the application and its databases, test site included, **without keeping a copy**. If it fails, remove the label, then add it back: "Re-run" in GitHub is refused.
 
 For 7 days, Cloudflare can [bring a deleted database back](https://developers.cloudflare.com/api/resources/d1/subresources/database/methods/undelete/), with the id that the factory writes in the sheet. After that, the data is lost for good. To keep it, [export it](https://developers.cloudflare.com/d1/best-practices/import-export-data/) before adding the label, and never store it in a repository.
 
@@ -113,6 +113,6 @@ The factory token, the approval token and the Claude token last one year. To rep
 
 Step 3 only changes the copy of the factory. Each project keeps the old value until the factory gives it the new one: on its `new-repo` request, already closed, remove the label `new-repo`, then add it back. The factory also renews the key of the merge gate, sets the project to active and puts the staging online again.
 
-The same gesture takes the hosting away from a project that has no application: first add the line `Hosting: none` to the text of its request. Do it while no check of a pull request runs there: its merge would still start a deployment, which fails without the key and opens an issue. The factory then deletes the Cloudflare key of that repository, and merges start no deployment. An application already online stays there until the label `delete-app`. To give the hosting back, remove the line and add the label **yourself**: a version that you approved meanwhile can then go to production.
+The same gesture takes the hosting away from a project that has no application: first add the line `Hosting: none` to the text of its request. Do it while no check of a pull request runs there: its merge would still start a deployment, which fails without the key and opens an issue. The factory then deletes the Cloudflare key of that repository, and merges start no deployment. An application already online stays there until the label `delete-app`. To give the hosting back, remove the line and add the label **yourself**: a version that you approved meanwhile can then go to production. In a project of the list `withoutApproval`, such as Pendula, versions merge without you: take it off the list and have its last version checked before you give the hosting back.
 
 For the Cloudflare token, in this order: step 3, the label on the request of every project online, a successful deployment to staging, then delete the old token in Cloudflare.

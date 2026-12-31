@@ -64,7 +64,7 @@ async function run({ pr = {}, files = ['src/App.tsx'], state = 'active', hosting
 
 test('prepares an ordinary change, on the commit of main that will be checked', async () => {
   const { brief, statuses } = await run();
-  assert.deepEqual(brief, { number: 7, sha: 'abc', base: 'base', commands: ['npm run check'], parts: ['1/1'], maxReviews: 3, sensitive: [], testsAlone: false, targets: ['staging'] });
+  assert.deepEqual(brief, { number: 7, sha: 'abc', base: 'base', commands: ['npm run check'], parts: ['1/1'], maxReviews: 3, sensitive: [], targets: ['staging'] });
   assert.deepEqual(statuses, ['pending']);
 });
 
@@ -233,7 +233,8 @@ test('gives the gate the variable that the factory sets', async () => {
   assert.match(await read('gate.mjs'), /hosting: env\.HOSTING/);
 });
 
-const ALONE = ['owner/app'];
+const LISTED = { withoutApproval: ['owner/app'] };
+const ALONE = { ...LISTED, hosting: 'none' };
 
 test('a project of the list waits for nothing that holds the others back', async () => {
   const deleted = { tests: [], testsBefore: [{ path: 'specs/home.spec.ts', content: "test('Shows', async () => {});" }] };
@@ -244,46 +245,46 @@ test('a project of the list waits for nothing that holds the others back', async
     [{ files: [{ filename: 'src/App.tsx', changes: 401 }] }, /401 changed lines/],
     [{ files: ['specs/home.spec.ts'], merged: { normal: true, content: '[]', ...deleted } }, /acceptance test deleted/],
   ]) {
-    assert.deepEqual((await run({ ...change, withoutApproval: ALONE })).brief.sensitive, []);
+    const { brief } = await run({ ...change, ...ALONE });
+    assert.deepEqual([brief.alone, brief.sensitive], [true, []]);
+    // With hosting, a version could go online without the owner: the list has no effect.
+    for (const hosting of [undefined, '', 'None']) assert.match((await run({ ...change, ...LISTED, hosting })).brief.sensitive.join(), reason);
     // Another project, or a name that only looks like it.
     for (const withoutApproval of [undefined, [], ['owner/other', 'owner/app2', 'owner/ap', 'other/app', 'owner/APP']]) {
-      assert.match((await run({ ...change, withoutApproval })).brief.sensitive.join(), reason);
+      const other = await run({ ...change, withoutApproval, hosting: 'none' });
+      assert.match(other.brief.sensitive.join(), reason);
+      assert.equal('alone' in other.brief, false);
     }
   }
 });
 
-test('a project of the list still waits when automatic merges are off, and before a version goes to production', async () => {
-  assert.match((await run({ withoutApproval: ALONE, conditions: { ...CONDITIONS, autoMerge: false } })).brief.sensitive.join(), /are off/);
-  const release = { withoutApproval: ALONE, files: ['package.json'], main: { 'package.json': { version: '1.0.0' } }, branch: { 'package.json': { version: '1.1.0' } } };
-  assert.deepEqual((await run(release)).brief.sensitive, ['new version in production']);
-  assert.deepEqual((await run({ ...release, hosting: 'none' })).brief.sensitive, []); // Nothing goes to production.
+test('a project of the list still waits when automatic merges are off', async () => {
+  assert.match((await run({ ...ALONE, conditions: { ...CONDITIONS, autoMerge: false } })).brief.sensitive.join(), /are off/);
 });
 
 test('a project of the list can never change what reaches a key, the conditions, or what its agents obey', async () => {
   for (const file of [
     '.github/workflows/gate.yml', '.github/workflows/new.yml', '.github/CODEOWNERS', '.github', '.GitHub/workflows/x.yml', 'conditions.json', 'Conditions.json',
-    '.claude/settings.json', 'Pendula/.claude/settings.json', '.claude', '.mcp.json', 'CLAUDE.md', 'Pendula/CLAUDE.local.md', 'docs/agents.md', 'docs/LEARNINGS.md',
+    '.claude/settings.json', 'Pendula/.claude/settings.json', '.claude', '.mcp.json', 'CLAUDE.md', 'Pendula/CLAUDE.local.md', 'docs/agents.md', 'docs/LEARNINGS.md', '.gitleaks.toml', '.gitleaksignore',
     { filename: '.github/workflows/gate.yml', status: 'removed' },
     { filename: 'docs/gate.yml', previous_filename: '.github/workflows/gate.yml', status: 'renamed' },
     { filename: '.github/workflows/x.yml', previous_filename: 'docs/x.yml', status: 'renamed' },
   ]) {
     const change = { files: ['Pendula/Core.lean', file], branch: { 'conditions.json': CONDITIONS } };
-    const refused = await run({ ...change, withoutApproval: ALONE });
+    const refused = await run({ ...change, ...ALONE });
     assert.deepEqual([refused.brief, refused.statuses], [undefined, ['failure']], JSON.stringify(file));
     assert.match(refused.reviews[0], /cannot change in a project that merges without approval/);
     assert.ok((await run(change)).brief);
   }
   for (const file of ['github/x.yml', 'docs/conditions.json', '.gitignore', 'my.github/x', 'docs/DECISIONS.md', 'scripts/check.sh']) {
-    assert.ok((await run({ files: [file], withoutApproval: ALONE })).brief, file);
+    assert.ok((await run({ files: [file], ...ALONE })).brief, file);
   }
 });
 
-test('the list holds Pendula and nothing else, and the gate gives it to both steps', async () => {
+test('the list holds Pendula and nothing else, and the gate reads it', async () => {
   const read = (path) => readFile(new URL(path, import.meta.url), 'utf8');
   assert.deepEqual(JSON.parse(await read('../settings.json')).withoutApproval, ['shoyencode/pendula']);
-  const gate = await read('gate.mjs');
-  assert.match(gate, /const shared = \{[^\n]*\bwithoutApproval,/);
-  assert.equal(gate.match(/\.\.\.shared,\n/g).length, 2);
+  assert.match(await read('gate.mjs'), /prepare\(number, \{[^}]*\n    withoutApproval,\n/);
 });
 
 const TESTS = ['owner/app'];
@@ -295,7 +296,7 @@ test('a change of tests alone waits for nothing in the project that allows it, w
   assert.deepEqual([sensitive, testsAlone, targets], [[], true, []]);
   for (const testsWithoutApproval of [undefined, [], ['owner/other', 'owner/app2', 'other/app', 'owner/APP']]) {
     const { brief } = await run({ files, testsWithoutApproval });
-    assert.equal(brief.testsAlone, false);
+    assert.equal('testsAlone' in brief, false);
     assert.match(brief.sensitive.join(), /reserved files \(specs\/fixtures\/github\.json\),2500 changed lines/);
   }
 });
@@ -308,7 +309,7 @@ test('one file that is not named as free brings back every rule', async () => {
     { filename: 'specs/a.spec.ts', previous_filename: 'specs/support.ts', status: 'renamed' },
   ]) {
     const { brief } = await run({ files: [{ filename: 'specs/pending.json', changes: 500 }, file], testsWithoutApproval: TESTS });
-    assert.equal(brief.testsAlone, false, JSON.stringify(file));
+    assert.equal('testsAlone' in brief, false, JSON.stringify(file));
     assert.match(brief.sensitive.join(), /changed lines/, JSON.stringify(file));
   }
   // Documents alone are not tests.
@@ -329,7 +330,7 @@ test('a change of tests alone still waits for a deleted test, a reserved file, o
 test('only Project Monitor lets its tests merge alone, and the gate gives that list to its first step', async () => {
   const read = (path) => readFile(new URL(path, import.meta.url), 'utf8');
   assert.deepEqual(JSON.parse(await read('../settings.json')).testsWithoutApproval, ['shoyencode/project-monitor']);
-  assert.match(await read('gate.mjs'), /hosting: env\.HOSTING,\n    testsWithoutApproval,/);
+  assert.match(await read('gate.mjs'), /prepare\(number, \{[^}]*\n    testsWithoutApproval,\n/);
 });
 
 const PADDING = ' '.repeat(2 ** 20);

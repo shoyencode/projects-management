@@ -58,11 +58,11 @@ export function reservedFiles(codeowners) {
 
 /**
  * What a project that merges without approval can never change: the workflows, the only files that reach a key; the
- * conditions, which hold the number of reviews, and stop every check when unreadable; what its agents obey or start by
+ * conditions, which hold the number of reviews, and stop every check when unreadable; what turns the search for secrets off; what its agents obey or start by
  * itself, because their account reaches every project. Its outline is not there: it only says what to build.
  */
 export function forbiddenFiles(files) {
-  const fixed = /^(conditions\.json|docs\/LEARNINGS\.md)(\/|$)|(^|\/)(\.github|\.mcp\.json)(\/|$)/i;
+  const fixed = /^(conditions\.json|docs\/LEARNINGS\.md|\.gitleaks(\.toml|ignore))(\/|$)|(^|\/)(\.github|\.mcp\.json)(\/|$)/i;
   return files.filter(({ path }) => fixed.test(path) || isRule(path)).map(({ path }) => `${path} cannot change in a project that merges without approval. Leave it as it is on main.`);
 }
 

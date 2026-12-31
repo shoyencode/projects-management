@@ -13,13 +13,12 @@ function writeReview(answer, sensitive, round, max, free) {
   return `### Review: to fix (${round} of ${max})\n\n${points.join('\n')}${note}`;
 }
 
-export async function decide(brief, { github, reviewer, download, merge, settings, verification, repository, owner, url, key, withoutApproval = [] }) {
-  const { number, sha, base, maxReviews, targets } = brief;
+export async function decide(brief, { github, reviewer, download, merge, settings, verification, repository, owner, url, key }) {
+  /** alone: merges without the owner, unless they asked for changes or "prepare" still found a reason to wait. */
+  const { number, sha, base, maxReviews, targets, alone, testsAlone } = brief;
+  /** Why a sensitive subject seen by the review does not wait. */
+  const free = alone ? 'which does not hold this project' : testsAlone ? 'which does not hold a change of tests alone here' : undefined;
   const here = `repos/${repository}`;
-  /** Merges without the owner, unless they asked for changes or "prepare" still found a reason to wait. */
-  const alone = withoutApproval.includes(repository);
-  /** Why a sensitive subject seen by the review does not wait. "prepare" says whether the change only holds tests. */
-  const free = alone ? 'but this project merges without approval' : brief.testsAlone ? 'but a change of tests alone does not wait for that here' : undefined;
   const pr = github.api('GET', `${here}/pulls/${number}`);
   if (pr.state !== 'open' || pr.head.sha !== sha) return 'The pull request changed meanwhile: another run takes care of it.';
   const { setStatus, post, readVerdicts } = pullRequest({ github, repository, number, sha, url, key });

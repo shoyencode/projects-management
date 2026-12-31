@@ -77,7 +77,10 @@ export async function handle(event, tools, context) {
   }
   if (label.name === 'delete-app') {
     if (event.sender.login !== context.creation.owner) throw new Error('Only the owner can ask for this deletion.');
-    comment(issue.number, await deleteApp(tools, { repo }));
+    // Anyone who can write here can run an old event of the owner again: only a first run shows what they want now.
+    if (context.attempt !== '1') throw new Error('This request was started again, and only a new one can delete an application.');
+    const sheetUrl = `https://github.com/${context.repository}/issues/${issue.number}`;
+    comment(issue.number, await deleteApp(tools, { owner: context.creation.owner, repo, sheetUrl }));
   }
 }
 
