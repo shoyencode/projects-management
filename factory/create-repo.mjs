@@ -1,5 +1,6 @@
 // Creates and sets up the repository of a project. Every step can run twice: after a failure, just start again.
 
+import { startWorkflow } from './github.mjs';
 import { createKey } from './key.mjs';
 import { readTemplate } from './template.mjs';
 
@@ -127,7 +128,7 @@ export async function createRepo({ github, agents, host }, request) {
   if (invitation?.id) agents.api('PATCH', `user/repository_invitations/${invitation.id}`);
 
   if (!hosted) return { repo };
-  github.api('POST', `repos/${repo}/actions/workflows/deploy.yml/dispatches`, { ref: 'main', inputs: { target: 'staging' } });
+  await startWorkflow(github, repo, 'deploy.yml', { target: 'staging' });
   return { repo, staging: await host.address(name, 'staging') };
 }
 

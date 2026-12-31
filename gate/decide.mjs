@@ -1,6 +1,7 @@
 // Last step of the gate, once it has checked the conditions itself: review by Claude, then the merge,
 // unless the owner must approve first.
 
+import { startWorkflow } from '../factory/github.mjs';
 import { hasObjected, isApproved, isRobot, lastAnswer, pullRequest, readMission, readReviews, readVerdictsElsewhere } from './pr.mjs';
 
 function writeReview(answer, sensitive, round, max, free) {
@@ -83,12 +84,11 @@ export async function decide(brief, { github, reviewer, download, merge, setting
   if (now.state !== 'open' || now.draft || now.head.sha !== sha || now.base?.ref !== 'main') return setStatus('pending', 'The pull request changed meanwhile: not merged.');
   // If main moved on meanwhile, check again on top of it.
   const mention = pr.body?.match(/^(?:closes|refs) #\d+/im)?.[0] ?? '';
-  const start = (workflow, inputs) => github.api('POST', `${here}/actions/workflows/${workflow}/dispatches`, { ref: 'main', inputs });
   if (!(await merge({ base, sha, message: `${pr.title} (#${number})\n\n${mention}` }))) {
-    start('gate.yml', { pr: String(number) });
+    await startWorkflow(github, repository, 'gate.yml', { pr: String(number) });
     return setStatus('pending', 'main moved on: checking again.');
   }
   setStatus('success', sensitive.length > 0 ? 'Merged, with the approval of the owner.' : 'Conditions met, reviewed, merged.');
-  for (const target of targets) start('deploy.yml', { target, pr: String(number) });
+  for (const target of targets) await startWorkflow(github, repository, 'deploy.yml', { target, pr: String(number) });
   return 'Merged.';
 }

@@ -198,6 +198,31 @@ test('pauses, then resumes the open pull requests', async () => {
   assert.deepEqual(resumed.github.calls.filter(({ path }) => path.includes('gate.yml')).map(({ body }) => body.inputs.pr), ['12', '13']);
 });
 
+test('starts a workflow again after a server error of GitHub, and never says that all is ready without it', async (t) => {
+  t.mock.method(globalThis, 'setTimeout', (go) => go());
+  for (const [event, comments, routes, workflow] of [
+    [request, [], {}, 'deploy.yml'],
+    [state('active'), [LINK], { [`GET ${REPO}`]: { topics: ['agent-team'] }, [`GET ${REPO}/pulls.*`]: [{ number: 12 }] }, 'gate.yml'],
+  ]) {
+    const start = `POST ${REPO}/actions/workflows/${workflow}/dispatches`;
+    const tries = (run) => run.github.actions().filter((action) => action === start).length;
+    let failures = 1;
+    const answer = () => {
+      if (failures-- > 0) throw new Error('GitHub, api: gh: Failed to run workflow dispatch (HTTP 500)');
+      return null;
+    };
+    const run = setUp({ github: { ...routes, [start]: answer }, comments });
+    await handle(event, run, context);
+    assert.equal(tries(run), 2, workflow);
+    assert.match(messages(run, 4).join(), /Repository of the project|Project active/);
+
+    failures = Infinity;
+    const down = setUp({ github: { ...routes, [start]: answer }, comments });
+    await assert.rejects(handle(event, down, context), /HTTP 500/, workflow);
+    assert.deepEqual([tries(down), messages(down, 4), messages(down, 9)], [4, [], []], workflow);
+  }
+});
+
 test('closes a project: read-only, without a copy of its database', async () => {
   const run = setUp({ github: { [`GET ${REPO}`]: { topics: ['agent-team'] } }, comments: [LINK] });
   await handle(state('closed'), run, context);

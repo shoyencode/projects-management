@@ -37,3 +37,18 @@ export function connect(token) {
     release: (repo, { tag, title, notes, commit }) => gh(['release', 'create', tag, '--repo', repo, '--title', title, '--notes', notes, '--target', commit]),
   };
 }
+
+/** Seconds to wait before each new try. */
+const PAUSES = [2, 5, 15];
+
+/** Starts a workflow of `main`. GitHub sometimes answers with an error of its own (5xx): only then, tries again. */
+export async function startWorkflow(github, repo, workflow, inputs) {
+  for (const pause of [...PAUSES, null]) {
+    try {
+      return github.api('POST', `repos/${repo}/actions/workflows/${workflow}/dispatches`, { ref: 'main', inputs });
+    } catch (error) {
+      if (pause === null || !/\bHTTP 5\d\d\b/.test(error.message)) throw error;
+      await new Promise((resolve) => setTimeout(resolve, pause * 1000));
+    }
+  }
+}
