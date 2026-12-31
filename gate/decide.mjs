@@ -5,7 +5,7 @@ import { hasObjected, isApproved, isRobot, lastAnswer, pullRequest, readMission,
 
 function writeReview(answer, sensitive, round, max, alone) {
   // Said in every review: the owner's approval covers it, even once a later review no longer sees it.
-  const note = sensitive && `\n\nSensitive, ${alone ? 'but this project merges without approval' : 'so the owner must approve'}: ${sensitive}`;
+  const note = sensitive && `\n\nSensitive, ${alone ? 'which does not hold this project' : 'so the owner must approve'}: ${sensitive}`;
   if (answer.verdict === 'ok') return `### Review: nothing to fix\n\n${answer.summary}${note}`;
   const points = answer.problems.map(
     ({ file, line, problem, proof, fix }, index) => `${index + 1}. **\`${file}:${line}\`**: ${problem}\n   - Proof: ${proof}\n   - Fix: ${fix}`,

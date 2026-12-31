@@ -312,12 +312,12 @@ test('a change once found sensitive waits for the owner, whatever the next revie
 
 const ALONE = { alone: true }; // From "prepare".
 
-test('a project of the list merges once green, even sensitive, and says that it did not wait', async () => {
+test('a project of the list merges once green, even sensitive, and says so', async () => {
   const answer = { ...ANSWER, sensitive: true, reason: 'sign-in' };
   const old = verdict({ verdict: 'fix', sensitive: 'money' }, { sha: 'old' });
   const done = await run({ brief: ALONE, answer, reviews: [old], during: [old] });
   assert.deepEqual([done.reviewed, done.statuses, done.merges.length], [1, ['success'], 1]);
-  assert.match(done.reviews[0], /Sensitive, but this project merges without approval: sign-in\n/);
+  assert.match(done.reviews[0], /Sensitive, which does not hold this project: sign-in\n/);
   const held = await run({ answer, reviews: [old] });
   assert.deepEqual([held.statuses, held.merges], [['pending'], []]);
   assert.match(held.result, /^Waiting for the approval of owner: money; sign-in$/);

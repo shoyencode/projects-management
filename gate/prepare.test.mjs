@@ -265,7 +265,7 @@ test('a project of the list still waits when automatic merges are off', async ()
 test('a project of the list can never change what reaches a key, the conditions, or what its agents obey', async () => {
   for (const file of [
     '.github/workflows/gate.yml', '.github/workflows/new.yml', '.github/CODEOWNERS', '.github', '.GitHub/workflows/x.yml', 'conditions.json', 'Conditions.json',
-    '.claude/settings.json', 'Pendula/.claude/settings.json', '.claude', '.mcp.json', 'CLAUDE.md', 'Pendula/CLAUDE.local.md', 'docs/agents.md', 'docs/LEARNINGS.md',
+    '.claude/settings.json', 'Pendula/.claude/settings.json', '.claude', '.mcp.json', 'CLAUDE.md', 'Pendula/CLAUDE.local.md', 'docs/agents.md', 'docs/LEARNINGS.md', '.gitleaks.toml', '.gitleaksignore',
     { filename: '.github/workflows/gate.yml', status: 'removed' },
     { filename: 'docs/gate.yml', previous_filename: '.github/workflows/gate.yml', status: 'renamed' },
     { filename: '.github/workflows/x.yml', previous_filename: 'docs/x.yml', status: 'renamed' },
