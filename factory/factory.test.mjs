@@ -27,6 +27,7 @@ function setUp({ github = {}, comments = [] } = {}) {
     agents: fakeGitHub(),
     local: fakeGitHub({ [`GET ${HERE}/issues/4`]: SHEET, [`GET ${HERE}/issues/4/comments.*`]: comments }),
     github: fakeGitHub({
+      [`GET ${REPO}/interaction-limits`]: { limit: 'collaborators_only', expires_at: '2027-07-01T00:00:00Z' },
       'GET user': { id: 7, login: 'owner', name: 'Full Name' },
       [`GET ${REPO}/labels.*`]: [{ name: 'bug' }],
       [`GET ${REPO}/rulesets`]: [],
@@ -78,9 +79,26 @@ test('only takes "private" or "public" as a visibility', () => {
   assert.equal(read('Visibility: public')(), 'public');
   assert.equal(read('')(), undefined);
   // Ignored, one of these would publish the repository without a word.
-  for (const line of ['Visibility: secret', 'Visibility: not public', 'Visibility: private for now', 'Visibility:', 'Visibility private', '__Visibility__: private']) {
-    assert.throws(read(line), /can only say "private" or "public"/, line);
+  for (const line of ['Visibility: secret', 'Visibility: not public', 'Visibility: private for now', 'Visibility:', 'Visibility private', 'Visibility: public\nVisibility: private', 'Repository visibility: private', 'Private: yes', 'Visibilty: private', 'Visibilité : privé', 'a) Visibility: private']) {
+    assert.throws(read(line), /Only one line can speak of the visibility/, line);
   }
+  assert.throws(() => readRequest(`${request.issue.body}. Visibility: private`), /Only one line/);
+  assert.equal(readRequest('Sheet: #4\nName: plants\nDescription: Private read-only dashboard').visibility, undefined);
+});
+
+test('asks for the line when the outline speaks of a private repository', async () => {
+  const withOutline = (outline) => {
+    const run = setUp();
+    run.local = fakeGitHub({ [`GET ${HERE}/issues/4`]: { ...SHEET, body: `## Validated outline\n\n${outline}` } });
+    return run;
+  };
+  for (const outline of ['Free Cloudflare plan, private repository.', '**Repository**: private at first']) {
+    const run = withOutline(outline);
+    await assert.rejects(handle(request, run, context), /speaks of a private repository/);
+    assert.deepEqual(run.github.actions(), []);
+    await handle(ask('Visibility: private'), withOutline(outline), context);
+  }
+  await handle(request, withOutline('Private dashboard, public repository.'), context);
 });
 
 test('keeps the validated outline only', () => {
@@ -122,7 +140,7 @@ test('closes a public repository to strangers before anything is written there, 
   assert.deepEqual(limit.body, { limit: 'collaborators_only', expiry: 'six_months' });
   const policy = actions.indexOf(`POST ${REPO}/actions/policies`);
   assert.ok(policy !== -1 && policy < actions.indexOf(`PUT ${REPO}/collaborators/agents`));
-  assert.match(messages(run, 9)[0], /Public\. Two settings are left to the owner/);
+  assert.match(messages(run, 9)[0], /Public\. .*Two settings are left to the owner/);
 });
 
 test('signs the first commits with the account, never with the full name of the owner', async () => {
@@ -148,6 +166,10 @@ test('goes on when the whole account already has a limit, and stops on any other
   const limited = refuse(409);
   await handle(request, limited, context);
   assert.match(messages(limited, 9)[0], /Repository ready/);
+  assert.match(messages(limited, 9)[0], /Only collaborators can write there, until 2027-07-01/);
+  const weak = refuse(409);
+  weak.github = fakeGitHub({ [`GET ${REPO}/interaction-limits`]: { limit: 'existing_users', expires_at: '2027-07-01T00:00:00Z' }, [`PUT ${REPO}/interaction-limits`]: () => { throw new Error('GitHub: refused (HTTP 409)'); } });
+  await assert.rejects(handle(request, weak, context), /Strangers can write in owner\/plants/);
   const refused = refuse(403);
   await assert.rejects(handle(request, refused, context), /HTTP 403/);
   assert.ok(!refused.github.actions().some((action) => /git\/|collaborators/.test(action)), 'nothing is written in an open repository');

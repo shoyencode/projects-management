@@ -67,6 +67,9 @@ export async function createRepo({ github, agents, host }, request) {
   const isPublic = existing ? !existing.private : request.visibility !== 'private';
   if (isPublic && request.visibility === 'private') throw new Error(`The repository ${repo} is already public. Only the owner can make it private, in its settings.`);
   if (!existing) {
+    if (!request.visibility && /privat\w*[^.\n]{0,15}repositor|repositor[^.\n]{0,40}privat/i.test(request.outline)) {
+      throw new Error('The outline speaks of a private repository. Add the line "Visibility: private" or "Visibility: public".');
+    }
     await host.checkName(name);
     github.api('POST', 'user/repos', {
       name,
@@ -75,7 +78,7 @@ export async function createRepo({ github, agents, host }, request) {
       private: !isPublic,
     });
   }
-  if (isPublic) keepStrangersOut(github, repo);
+  const closedUntil = isPublic ? keepStrangersOut(github, repo) : undefined;
   github.api('PUT', `repos/${repo}/topics`, { names: [TOPIC] });
 
   // The files go first: once the rules are on, nobody can write to main directly.
@@ -144,12 +147,12 @@ export async function createRepo({ github, agents, host }, request) {
   const invitation = github.api('PUT', `repos/${repo}/collaborators/${agentsAccount}`);
   if (invitation?.id) agents.api('PATCH', `user/repository_invitations/${invitation.id}`);
 
-  if (!hosted) return { repo, isPublic };
+  if (!hosted) return { repo, closedUntil };
   await startWorkflow(github, repo, 'deploy.yml', { target: 'staging' });
-  return { repo, isPublic, staging: await host.address(name, 'staging') };
+  return { repo, closedUntil, staging: await host.address(name, 'staging') };
 }
 
-/** Before anything is written there: agents read what strangers write. */
+/** Before anything is written there: agents read what strangers write. Returns the end of the limit, which comes without a warning. */
 function keepStrangersOut(github, repo) {
   github.api('PATCH', `repos/${repo}`, {
     pull_request_creation_policy: 'collaborators_only',
@@ -158,9 +161,12 @@ function keepStrangersOut(github, repo) {
   try {
     github.api('PUT', `repos/${repo}/interaction-limits`, { limit: 'collaborators_only', expiry: 'six_months' });
   } catch (error) {
-    // The owner already set a limit for the whole account, which GitHub puts first.
+    // The whole account already has a limit, which GitHub puts first. It can be a weaker one.
     if (!error.message.includes('HTTP 409')) throw error;
   }
+  const { limit, expires_at: end } = github.api('GET', `repos/${repo}/interaction-limits`) ?? {};
+  if (limit !== 'collaborators_only' || !end) throw new Error(`Strangers can write in ${repo}: its interaction limit is "${limit ?? 'none'}", not "collaborators_only".`);
+  return end;
 }
 
 async function writeTemplate(github, repo, values) {
