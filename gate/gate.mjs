@@ -8,7 +8,7 @@ import { appendFile, readFile } from 'node:fs/promises';
 import { connect } from '../factory/github.mjs';
 import { decide } from './decide.mjs';
 import { merge } from './merge.mjs';
-import { pullRequest } from './pr.mjs';
+import { isStranger, pullRequest } from './pr.mjs';
 import { prepare } from './prepare.mjs';
 import { readAfterMerge, readForReview } from './preview.mjs';
 import { review } from './review.mjs';
@@ -23,6 +23,7 @@ const shared = { github, repository, url: `${env.GITHUB_SERVER_URL}/${repository
 async function first(number) {
   const { result, brief } = await prepare(number, {
     ...shared,
+    agentsAccountId: settings.agentsAccountId,
     state: env.STATE,
     hosting: env.HOSTING,
     withoutApproval,
@@ -56,9 +57,10 @@ if (!Number.isInteger(number) || number < 1) {
   try {
     console.log(`Pull request ${number}: ${await (brief ? last(brief) : first(number))}`);
   } catch (error) {
-    // Never leave a pull request waiting without a word.
-    const sha = brief?.sha ?? github.api('GET', `repos/${repository}/pulls/${number}`).head.sha;
-    pullRequest({ ...shared, number, sha }).setStatus('error', `The gate failed: ${error.message.split('\n')[0]}`);
+    // Never leave a pull request waiting without a word, except a stranger's: its commit may be one of ours.
+    const pr = brief ? null : github.api('GET', `repos/${repository}/pulls/${number}`); // A stranger's never gets a brief.
+    const sha = brief?.sha ?? pr.head.sha;
+    if (brief || !isStranger(pr, settings.agentsAccountId)) pullRequest({ ...shared, number, sha }).setStatus('error', `The gate failed: ${error.message.split('\n')[0]}`);
     throw error;
   }
 }

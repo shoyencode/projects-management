@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { AGENTS, DEPENDABOT, OWNER, STRANGERS } from '../testing/accounts.mjs';
 import { fakeGitHub } from '../testing/fake-github.mjs';
 import { decide } from './decide.mjs';
 import { pullRequest } from './pr.mjs';
@@ -25,10 +26,10 @@ const paged = (list) => (path) => {
   return list.slice((page - 1) * 100, page * 100);
 };
 
-async function run({ brief = {}, verification = 'success', reviews = [], during = [], runs = [RUN], target = 'main', events = [], timeline = [], settings = { agentsAccount: 'agents' }, answer = ANSWER, merged = true, head = 'abc', moved = {}, pr = {}, others = [], commits = ['abc'], routes = {} } = {}) {
+async function run({ brief = {}, verification = 'success', reviews = [], during = [], runs = [RUN], target = 'main', events = [], timeline = [], settings = { agentsAccount: 'agents', agentsAccountId: AGENTS.id }, answer = ANSWER, merged = true, head = 'abc', moved = {}, pr = {}, others = [], commits = ['abc'], routes = {} } = {}) {
   let reviewed = 0;
   const github = fakeGitHub({
-    [`GET ${HERE}/pulls/7`]: () => ({ state: 'open', title: 'feat: button', body: 'Closes #4\n', head: { sha: head, ref: 'claude/button' }, base: { ref: target }, ...pr, ...(reviewed > 0 && moved) }),
+    [`GET ${HERE}/pulls/7`]: () => ({ state: 'open', title: 'feat: button', body: 'Closes #4\n', user: AGENTS, head: { sha: head, ref: 'claude/button' }, base: { ref: target, repo: { owner: OWNER } }, ...pr, ...(reviewed > 0 && moved) }),
     [`GET ${HERE}/pulls/7/reviews.*`]: (path) => {
       const page = Number(new URLSearchParams(path.split('?')[1]).get('page') ?? 1);
       return [...reviews, ...(reviewed > 0 ? during : [])].slice((page - 1) * 100, page * 100);
@@ -102,6 +103,17 @@ test('never merges when the conditions failed, were skipped or cancelled', async
   }
 });
 
+test('refuses the pull request of a stranger again, without a review, even in a project without approval', async () => {
+  for (const user of STRANGERS) {
+    for (const brief of [{}, { alone: true }]) {
+      const refused = await run({ pr: { user }, brief, reviews: [verdict({ verdict: 'ok' }), APPROVAL] });
+      assert.deepEqual([refused.statuses, refused.reviewed, refused.merges, refused.deployments], [[], 0, [], []]); // No status: the commit may be one of ours.
+    }
+  }
+  // Without the number of the agents, nobody unknown passes.
+  assert.equal((await run({ pr: { user: { login: 'agents' } }, settings: { agentsAccount: 'agents' } })).merges.length, 0);
+});
+
 test('leaves a pull request that changed meanwhile to its own check', async () => {
   const changed = await run({ head: 'new' });
   assert.deepEqual([changed.statuses, changed.reviewed, changed.merges], [[], 0, []]);
@@ -144,7 +156,7 @@ test('merges nothing without a real mission, even if the description changed aft
     }
   }
   for (const body of ['Bumps vite.', 'Closes #999']) {
-    const robot = await run({ pr: { body, user: { login: 'dependabot[bot]' } } });
+    const robot = await run({ pr: { body, user: DEPENDABOT } });
     assert.deepEqual([robot.missions, robot.merges.length], [['No mission: automatic update of the dependencies.'], 1]);
   }
 });
@@ -222,7 +234,7 @@ test('a new pull request goes on with the count of those that tried the same wor
   for (const [other, more] of [
     [{ ...full, merged_at: '2026-12-28T20:00:00Z', base: { ref: 'main' } }], // An agreement was found.
     [{ ...full, body: 'Closes #40' }],
-    [{ ...full, body: null }, { pr: { body: 'Bumps vite.', user: { login: 'dependabot[bot]' } } }], // No mission is not the same mission.
+    [{ ...full, body: null }, { pr: { body: 'Bumps vite.', user: DEPENDABOT } }], // No mission is not the same mission.
     [{ ...full, reviews: full.reviews.map((review) => ({ ...review, user: { login: 'agents' } })) }],
     [{ ...full, reviews: fixes(9, ['x', 'y', 'z']) }], // Copied from another pull request.
     [{ ...full, reviews: ['x', 'y', 'z'].map((sha) => verdict({ verdict: 'ok' }, { sha, number: 5 })) }],

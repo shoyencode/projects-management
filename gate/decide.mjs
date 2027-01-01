@@ -2,7 +2,7 @@
 // unless the owner must approve first.
 
 import { startWorkflow } from '../factory/github.mjs';
-import { hasObjected, isApproved, isRobot, lastAnswer, pullRequest, readMission, readReviews, readVerdictsElsewhere } from './pr.mjs';
+import { hasObjected, isApproved, isRobot, isStranger, lastAnswer, pullRequest, readMission, readReviews, readVerdictsElsewhere, STRANGER } from './pr.mjs';
 
 function writeReview(answer, sensitive, round, max, free) {
   // Said in every review: the owner's approval covers it, even once a later review no longer sees it.
@@ -23,6 +23,7 @@ export async function decide(brief, { github, reviewer, download, merge, setting
   const pr = github.api('GET', `${here}/pulls/${number}`);
   if (pr.state !== 'open' || pr.head.sha !== sha) return 'The pull request changed meanwhile: another run takes care of it.';
   const { setStatus, post, readVerdicts } = pullRequest({ github, repository, number, sha, url, key });
+  if (isStranger(pr, settings.agentsAccountId)) return STRANGER;
   if (verification !== 'success') return setStatus('failure', 'Conditions not met. See the check "verify" of the pull request.');
   // Read again: the description may have changed since the fixed rules.
   const { number: mission, issue } = readMission(github, repository, pr);

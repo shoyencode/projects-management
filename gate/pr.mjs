@@ -39,6 +39,20 @@ export function pullRequest({ github, repository, number, sha, url, key }) {
   };
 }
 
+/** The account number of dependabot[bot], the same in every repository. */
+const DEPENDABOT = 49699333;
+
+export const STRANGER = 'Refused: only the owner, the agents and Dependabot can open a pull request here.';
+
+/**
+ * Whether someone else than the owner, the agents or Dependabot opened the pull request. In a public repository anyone can,
+ * even from a branch of ours. By number: a name can be given up, then taken by someone else. In doubt, a stranger.
+ */
+export function isStranger(pr, agentsAccountId) {
+  const known = [pr.base?.repo?.owner?.id, agentsAccountId, DEPENDABOT];
+  return !Number.isInteger(pr.user?.id) || !known.includes(pr.user.id);
+}
+
 /** Dependabot is the only author without a mission. */
 export const isRobot = (pr) => pr.user?.login === 'dependabot[bot]';
 
