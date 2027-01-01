@@ -41,7 +41,7 @@ In French, in your own words. For example:
 | « X a besoin de code » | The project gets a public repository, with its protections and its hosting. Say « dépôt privé » if you want it private |
 | « Mets tout en pause » | Every project stops, improvement included |
 | « Où en sont mes projets ? » | A table: state, current work, what waits for your answer |
-| An idea to improve this tool | It has the idea studied and comes back with a recommendation |
+| An idea to improve this tool | It has the idea studied and comes back with a change ready to approve, or with a question |
 
 The interface of an application is in English, unless you choose another language when you validate the outline.
 
@@ -68,6 +68,8 @@ The coordinator shows you a card with the change, its risk and its exact commit.
 ## What happens to a change of this tool
 
 Your approval is enough: GitHub then merges the pull request by itself, as soon as the checks are green, and every project gets the change. This needs "Allow auto-merge" in the [settings of this repository](https://github.com/shoyencode/projects-management/settings). Untick it to go back to two clicks.
+
+You are asked once, when the change is ready. A question comes before only for a plan of several changes, an expense or something you must do yourself. The card can offer another choice: nothing merges then, and that choice comes back with its own card. You can also type no: the pull request is closed. Two cards without an answer stop the next changes of the tool.
 
 If something must change first, choose "Request changes", not "Approve" with a remark: an approval merges even if a remark comes with it. Nothing merges until you approve the corrected version.
 

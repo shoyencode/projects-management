@@ -101,7 +101,7 @@ The six effects: a key or a right added or widened, a check loosened, more thing
 
 **What the owner gives up once it decides:** a mistake of the review could change what counts as their agreement, or let a hidden leak through, and every project follows at once. The report cannot be trusted alone either: all agents write with the same account.
 
-**Not there yet, and needed before it decides:** the key that merges, the reading of the owner's approval, signed answers, tests that cannot reach each other, a subject for new behaviour (a flaw of the tool can be fixed without a proposal, so only the owner's click stops a new behaviour presented as a flaw), and the step that takes the projects back to the version before. They come together, with their own approval, after the measure.
+**Not there yet, and needed before it decides:** the key that merges, the reading of the owner's approval, signed answers, tests that cannot reach each other, a subject for new behaviour (a change of the tool can be built without asking, so only the owner's click stops a new behaviour), and the step that takes the projects back to the version before. They come together, with their own approval, after the measure.
 
 ## A tool that improves itself
 
@@ -113,11 +113,11 @@ The six effects: a key or a right added or widened, a check loosened, more thing
 
 Example with a bug that reached production: the bug is fixed in the project, the tool gets a check that prevents this kind of bug everywhere, and the audit looks for why it had not seen it.
 
-A change of the tool follows a path: study with a predicted effect and a second agent that tries to prove it wrong, agreement of the owner, trial on a single project, review on a planned date. If the effect is there, it extends to every project. Otherwise it is undone. A recorded flaw skips the first agreement if its fix passes the narrow test of `projects/improvement.md`: its pull request still waits for the owner.
+A change of the tool follows a path: study with a predicted effect, code, a second agent that tries to prove it wrong, approval of the finished change by the owner, trial on a single project, review on a planned date. If the effect is there, it extends to every project. Otherwise it is undone. The owner is asked once, on the exact commit. A question comes before the code only for a plan of several changes, an expense, something that only they can do, or an idea of theirs that the study advises against: its answer approves no pull request. The price: a "no" throws away finished work, and two unanswered cards stop what follows.
 
 A loop that changes itself can learn to give itself good marks instead of making progress. Three locks prevent it:
 - **The agreement of the owner is required.** No agent can change the tool, or the way it improves, without their approval. A false click could: see "What a click proves".
-- **A change never touches what measures it.** Changing a measure is a separate proposal.
+- **A change never touches what measures it.** Changing a measure is a separate change.
 - **Some of the reference cases stay hidden from the agents.** They only see the total score, so they cannot adapt to them.
 
 These locks can change too, but only if the owner asks for it.
