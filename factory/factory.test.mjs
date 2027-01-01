@@ -92,13 +92,15 @@ test('asks for the line when the outline speaks of a private repository', async 
     run.local = fakeGitHub({ [`GET ${HERE}/issues/4`]: { ...SHEET, body: `## Validated outline\n\n${outline}` } });
     return run;
   };
-  for (const outline of ['Free Cloudflare plan, private repository.', '**Repository**: private at first']) {
+  for (const outline of ['Free Cloudflare plan, private repository.', '**Repository**: private at first', 'Private repo on GitHub', 'Repo: private', '**Visibility**: private']) {
     const run = withOutline(outline);
     await assert.rejects(handle(request, run, context), /speaks of a private repository/);
     assert.deepEqual(run.github.actions(), []);
     await handle(ask('Visibility: private'), withOutline(outline), context);
   }
-  await handle(request, withOutline('Private dashboard, public repository.'), context);
+  const described = { ...request, issue: { ...request.issue, body: 'Sheet: #4\nName: plants\nDescription: Plants, in a private repo' } };
+  await assert.rejects(handle(described, setUp(), context), /speaks of a private repository/);
+  for (const outline of ['Private dashboard, public repository.', 'Private report for members.']) await handle(request, withOutline(outline), context);
 });
 
 test('keeps the validated outline only', () => {

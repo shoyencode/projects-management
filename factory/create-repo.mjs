@@ -48,6 +48,8 @@ export const GATE_POLICY = {
   rules: [{ type: 'restrict_action_events', parameters: { allowed_events: ['pull_request_target', 'workflow_run', 'workflow_dispatch'] } }],
 };
 
+const SPEAKS_OF_PRIVATE = /privat\w*[^.\n]{0,15}\brepo(s|sitor\w+)?\b|\brepo(s|sitor\w+)?\b[^.\n]{0,40}privat|visibility[\s*`]*:[\s*`]*private/i;
+
 const KEY = 'gate';
 
 /**
@@ -67,8 +69,8 @@ export async function createRepo({ github, agents, host }, request) {
   const isPublic = existing ? !existing.private : request.visibility !== 'private';
   if (isPublic && request.visibility === 'private') throw new Error(`The repository ${repo} is already public. Only the owner can make it private, in its settings.`);
   if (!existing) {
-    if (!request.visibility && /privat\w*[^.\n]{0,15}repositor|repositor[^.\n]{0,40}privat/i.test(request.outline)) {
-      throw new Error('The outline speaks of a private repository. Add the line "Visibility: private" or "Visibility: public".');
+    if (!request.visibility && SPEAKS_OF_PRIVATE.test(`${request.outline}\n${request.description}`)) {
+      throw new Error('The outline or the description speaks of a private repository. Add the line "Visibility: private" or "Visibility: public".');
     }
     await host.checkName(name);
     github.api('POST', 'user/repos', {
