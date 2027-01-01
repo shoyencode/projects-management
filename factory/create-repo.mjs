@@ -40,12 +40,23 @@ export const RULESETS = [
   },
 ];
 
+/** In a public repository, GitHub refuses `pull_request_target` unless a policy allows it. Any event missing here is refused. */
+export const GATE_POLICY = {
+  name: 'Gate',
+  enforcement: 'active',
+  conditions: { workflow_path: { include: ['.github/workflows/gate.yml'], exclude: [] } },
+  rules: [{ type: 'restrict_action_events', parameters: { allowed_events: ['pull_request_target', 'workflow_run', 'workflow_dispatch'] } }],
+};
+
+const SPEAKS_OF_PRIVATE = /privat\w*[^.\n]{0,15}\brepo(s|sitor\w+)?\b|\brepo(s|sitor\w+)?\b[^.\n]{0,40}privat|visibility[\s*`]*:[\s*`]*private/i;
+
 const KEY = 'gate';
 
 /**
  * @param {object} tools    github: signed in as the owner, agents: as the agents' account, host: where applications run.
  * @param {object} request  owner, agentsAccount, name, description, sheetUrl, outline, secrets, variables, byOwner (who asks),
- *   hosting ("none" without an application: the environments stay, or anyone could create them again without their limit).
+ *   hosting ("none" without an application: the environments stay, or anyone could create them again without their limit),
+ *   visibility ("private", otherwise public; it only counts when the repository is created).
  */
 export async function createRepo({ github, agents, host }, request) {
   const { owner, agentsAccount, name } = request;
@@ -54,16 +65,22 @@ export async function createRepo({ github, agents, host }, request) {
   const existing = github.find(`repos/${repo}`);
   // The sheet is recorded in the very call that creates the repository. Only the owner can change it.
   if (existing && existing.homepage !== request.sheetUrl) throw new Error(`The repository ${repo} already exists. Choose another name.`);
+  // A repository that exists keeps its visibility: only the owner changes it, because what was public once can have been copied.
+  const isPublic = existing ? !existing.private : request.visibility !== 'private';
+  if (isPublic && request.visibility === 'private') throw new Error(`The repository ${repo} is already public. Only the owner can make it private, in its settings.`);
   if (!existing) {
+    if (!request.visibility && SPEAKS_OF_PRIVATE.test(`${request.outline}\n${request.description}`)) {
+      throw new Error('The outline or the description speaks of a private repository. Add the line "Visibility: private" or "Visibility: public".');
+    }
     await host.checkName(name);
     github.api('POST', 'user/repos', {
       name,
       description: request.description,
       homepage: request.sheetUrl,
-      private: true,
-      auto_init: true,
+      private: !isPublic,
     });
   }
+  const closedUntil = isPublic ? keepStrangersOut(github, repo) : undefined;
   github.api('PUT', `repos/${repo}/topics`, { names: [TOPIC] });
 
   // The files go first: once the rules are on, nobody can write to main directly.
@@ -123,17 +140,51 @@ export async function createRepo({ github, agents, host }, request) {
     github.api(id ? 'PUT' : 'POST', `repos/${repo}/rulesets${id ? `/${id}` : ''}`, ruleset);
   }
 
+  // Only a public repository can have this policy, and only there is it needed.
+  if (isPublic && !github.api('GET', `repos/${repo}/actions/policies`).policies.some(({ name }) => name === GATE_POLICY.name)) {
+    github.api('POST', `repos/${repo}/actions/policies`, GATE_POLICY);
+  }
+
   // GitHub answers with an invitation, or with nothing when the account already has access.
   const invitation = github.api('PUT', `repos/${repo}/collaborators/${agentsAccount}`);
   if (invitation?.id) agents.api('PATCH', `user/repository_invitations/${invitation.id}`);
 
-  if (!hosted) return { repo };
+  if (!hosted) return { repo, closedUntil };
   await startWorkflow(github, repo, 'deploy.yml', { target: 'staging' });
-  return { repo, staging: await host.address(name, 'staging') };
+  return { repo, closedUntil, staging: await host.address(name, 'staging') };
+}
+
+/** Before anything is written there: agents read what strangers write. Returns the end of the limit, which comes without a warning. */
+function keepStrangersOut(github, repo) {
+  github.api('PATCH', `repos/${repo}`, {
+    pull_request_creation_policy: 'collaborators_only',
+    security_and_analysis: { secret_scanning: { status: 'enabled' }, secret_scanning_push_protection: { status: 'enabled' } },
+  });
+  try {
+    github.api('PUT', `repos/${repo}/interaction-limits`, { limit: 'collaborators_only', expiry: 'six_months' });
+  } catch (error) {
+    // The whole account already has a limit, which GitHub puts first. It can be a weaker one.
+    if (!error.message.includes('HTTP 409')) throw error;
+  }
+  const { limit, expires_at: end } = github.api('GET', `repos/${repo}/interaction-limits`) ?? {};
+  if (limit !== 'collaborators_only' || !end) throw new Error(`Strangers can write in ${repo}: its interaction limit is "${limit ?? 'none'}", not "collaborators_only".`);
+  return end;
 }
 
 async function writeTemplate(github, repo, values) {
   const files = await readTemplate(values);
+  // Signed with the account, not with the full name of its owner, which GitHub would write for good in the first commits.
+  const { id, login } = github.api('GET', 'user');
+  const person = { name: login, email: `${id}+${login}@users.noreply.github.com` };
+  const signature = { author: person, committer: person };
+  // GitHub accepts no tree in an empty repository, only a file.
+  if (!github.find(`repos/${repo}/contents/README.md`)) {
+    github.api('PUT', `repos/${repo}/contents/README.md`, {
+      message: 'chore: first commit',
+      content: Buffer.from(`# ${values.name}\n`).toString('base64'),
+      ...signature,
+    });
+  }
   const parent = github.api('GET', `repos/${repo}/git/ref/heads/main`).object.sha;
   const tree = github.api('POST', `repos/${repo}/git/trees`, {
     tree: files.map(({ path, content, executable }) => ({
@@ -147,6 +198,7 @@ async function writeTemplate(github, repo, values) {
     message: 'chore: start from the shared template',
     tree: tree.sha,
     parents: [parent],
+    ...signature,
   });
   github.api('PATCH', `repos/${repo}/git/refs/heads/main`, { sha: commit.sha });
 }

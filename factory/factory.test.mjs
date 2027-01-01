@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import { fakeGitHub } from '../testing/fake-github.mjs';
-import { RULESETS } from './create-repo.mjs';
+import { GATE_POLICY, RULESETS } from './create-repo.mjs';
 import { handle, readOutline, readRepo, readRequest } from './factory.mjs';
 
 const HERE = 'repos/owner/factory';
@@ -26,8 +27,11 @@ function setUp({ github = {}, comments = [] } = {}) {
     agents: fakeGitHub(),
     local: fakeGitHub({ [`GET ${HERE}/issues/4`]: SHEET, [`GET ${HERE}/issues/4/comments.*`]: comments }),
     github: fakeGitHub({
+      [`GET ${REPO}/interaction-limits`]: { limit: 'collaborators_only', expires_at: '2027-07-01T00:00:00Z' },
+      'GET user': { id: 7, login: 'owner', name: 'Full Name' },
       [`GET ${REPO}/labels.*`]: [{ name: 'bug' }],
       [`GET ${REPO}/rulesets`]: [],
+      [`GET ${REPO}/actions/policies`]: { policies: [] },
       [`GET ${REPO}/keys`]: [{ id: 3, title: 'gate' }, { id: 4, title: 'other' }],
       [`GET ${REPO}/environments/.*/deployment-branch-policies`]: { branch_policies: [] },
       [`GET ${REPO}/git/ref/heads/main`]: { object: { sha: 'empty' } },
@@ -69,6 +73,36 @@ test('only takes "none" as a hosting', () => {
   assert.equal(read('It needs no hosting: none at all')(), undefined);
 });
 
+test('only takes "private" or "public" as a visibility', () => {
+  const read = (line) => () => readRequest(`${request.issue.body}\n${line}`).visibility;
+  for (const line of ['Visibility: private', '- **Visibility**: Private', '`Visibility: private`', '4. Visibility: `private`\r\n']) assert.equal(read(line)(), 'private', line);
+  assert.equal(read('Visibility: public')(), 'public');
+  assert.equal(read('')(), undefined);
+  // Ignored, one of these would publish the repository without a word.
+  for (const line of ['Visibility: secret', 'Visibility: not public', 'Visibility: private for now', 'Visibility:', 'Visibility private', 'Visibility: public\nVisibility: private', 'Repository visibility: private', 'Private: yes', 'Visibilty: private', 'Visibilité : privé', 'a) Visibility: private']) {
+    assert.throws(read(line), /Only one line can speak of the visibility/, line);
+  }
+  assert.throws(() => readRequest(`${request.issue.body}. Visibility: private`), /Only one line/);
+  assert.equal(readRequest('Sheet: #4\nName: plants\nDescription: Private read-only dashboard').visibility, undefined);
+});
+
+test('asks for the line when the outline speaks of a private repository', async () => {
+  const withOutline = (outline) => {
+    const run = setUp();
+    run.local = fakeGitHub({ [`GET ${HERE}/issues/4`]: { ...SHEET, body: `## Validated outline\n\n${outline}` } });
+    return run;
+  };
+  for (const outline of ['Free Cloudflare plan, private repository.', '**Repository**: private at first', 'Private repo on GitHub', 'Repo: private', '**Visibility**: private']) {
+    const run = withOutline(outline);
+    await assert.rejects(handle(request, run, context), /speaks of a private repository/);
+    assert.deepEqual(run.github.actions(), []);
+    await handle(ask('Visibility: private'), withOutline(outline), context);
+  }
+  const described = { ...request, issue: { ...request.issue, body: 'Sheet: #4\nName: plants\nDescription: Plants, in a private repo' } };
+  await assert.rejects(handle(described, setUp(), context), /speaks of a private repository/);
+  for (const outline of ['Private dashboard, public repository.', 'Private report for members.']) await handle(request, withOutline(outline), context);
+});
+
 test('keeps the validated outline only', () => {
   assert.equal(readOutline(SHEET.body), 'A single page.');
   assert.equal(readOutline('Free text'), 'Free text');
@@ -88,10 +122,87 @@ test('creates a repository, files first and rules last', async () => {
   assert.ok(rank(`PATCH ${REPO}/git/refs/heads/main`) < rank(`POST ${REPO}/rulesets`));
   assert.ok(rank(`POST ${REPO}/rulesets`) < rank(`PUT ${REPO}/collaborators/agents`), 'agents only join a protected repository');
   assert.ok(rank('SECRET owner/plants/gate/CLAUDE_CODE_OAUTH_TOKEN') > rank(`POST ${REPO}/environments/gate/deployment-branch-policies`));
-  assert.equal(run.github.calls.find(({ path }) => path === 'user/repos').body.private, true);
+  assert.equal(run.github.calls.find(({ path }) => path === 'user/repos').body.private, false);
   assert.deepEqual(run.agents.actions(), ['PATCH user/repository_invitations/77']);
   assert.match(messages(run, 9)[0], /Repository ready: `owner\/plants`/);
   assert.equal(readRepo([{ user: { login: 'github-actions[bot]' }, body: messages(run, 4)[0] }]), 'owner/plants');
+});
+
+const ask = (line) => ({ ...request, issue: { ...request.issue, body: `${request.issue.body}\n${line}` } });
+const PUBLIC_ONLY = /interaction-limits|actions\/policies|pull_request_creation_policy/;
+
+test('closes a public repository to strangers before anything is written there, and lets its gate start before the agents join', async () => {
+  const run = setUp();
+  await handle(request, run, context);
+  const actions = run.github.actions();
+  assert.deepEqual(actions.slice(0, 3), ['POST user/repos', `PATCH ${REPO}`, `PUT ${REPO}/interaction-limits`]);
+  const [, lock, limit] = run.github.calls.filter(({ method }) => method !== 'GET');
+  assert.equal(lock.body.pull_request_creation_policy, 'collaborators_only');
+  assert.equal(lock.body.security_and_analysis.secret_scanning_push_protection.status, 'enabled');
+  assert.deepEqual(limit.body, { limit: 'collaborators_only', expiry: 'six_months' });
+  const policy = actions.indexOf(`POST ${REPO}/actions/policies`);
+  assert.ok(policy !== -1 && policy < actions.indexOf(`PUT ${REPO}/collaborators/agents`));
+  assert.match(messages(run, 9)[0], /Public\. .*Two settings are left to the owner/);
+});
+
+test('signs the first commits with the account, never with the full name of the owner', async () => {
+  const run = setUp();
+  await handle(request, run, context);
+  const commits = run.github.calls.filter(({ path, body }) => body?.message && path.startsWith(REPO));
+  assert.deepEqual(commits.map(({ method, path }) => `${method} ${path}`), [`PUT ${REPO}/contents/README.md`, `POST ${REPO}/git/commits`]);
+  for (const { body } of commits) {
+    for (const person of [body.author, body.committer]) assert.deepEqual(person, { name: 'owner', email: '7+owner@users.noreply.github.com' });
+  }
+  // GitHub would sign this one itself, with the full name.
+  assert.equal(run.github.calls.find(({ path }) => path === 'user/repos').body.auto_init, undefined);
+});
+
+test('allows in the policy every event that starts the gate of a project', async () => {
+  const gate = await readFile(new URL('../template/.github/workflows/gate.yml', import.meta.url), 'utf8');
+  const events = [...gate.match(/^on:\n([\s\S]*?)^\S/m)[1].matchAll(/^ {2}(\w+):/gm)].map(([, event]) => event);
+  assert.deepEqual(GATE_POLICY.rules[0].parameters.allowed_events.toSorted(), events.toSorted());
+});
+
+test('goes on when the whole account already has a limit, and stops on any other refusal', async () => {
+  const refuse = (code) => setUp({ github: { [`PUT ${REPO}/interaction-limits`]: () => { throw new Error(`GitHub: refused (HTTP ${code})`); } } });
+  const limited = refuse(409);
+  await handle(request, limited, context);
+  assert.match(messages(limited, 9)[0], /Repository ready/);
+  assert.match(messages(limited, 9)[0], /Only collaborators can write there, until 2027-07-01/);
+  const weak = refuse(409);
+  weak.github = fakeGitHub({ [`GET ${REPO}/interaction-limits`]: { limit: 'existing_users', expires_at: '2027-07-01T00:00:00Z' }, [`PUT ${REPO}/interaction-limits`]: () => { throw new Error('GitHub: refused (HTTP 409)'); } });
+  await assert.rejects(handle(request, weak, context), /Strangers can write in owner\/plants/);
+  const refused = refuse(403);
+  await assert.rejects(handle(request, refused, context), /HTTP 403/);
+  assert.ok(!refused.github.actions().some((action) => /git\/|collaborators/.test(action)), 'nothing is written in an open repository');
+});
+
+test('creates a private repository when asked, without what only a public one can have', async () => {
+  const run = setUp();
+  await handle(ask('Visibility: private'), run, context);
+  assert.equal(run.github.calls.find(({ path }) => path === 'user/repos').body.private, true);
+  assert.doesNotMatch(JSON.stringify(run.github.calls), PUBLIC_ONLY);
+  assert.match(messages(run, 9)[0], /^Private\.$/m);
+});
+
+test('never changes the visibility of a repository that exists', async () => {
+  const existing = (isPrivate) => setUp({
+    github: { [`GET ${REPO}`]: { private: isPrivate, homepage: 'https://github.com/owner/factory/issues/4' }, [`GET ${REPO}/contents/.*`]: {}, [`GET ${REPO}/actions/policies`]: { policies: [{ name: 'Gate' }] } },
+  });
+  for (const line of ['', 'Visibility: public']) {
+    const closed = existing(true);
+    await handle(ask(line), closed, context);
+    assert.doesNotMatch(JSON.stringify(closed.github.calls), PUBLIC_ONLY);
+    assert.ok(!closed.github.calls.some(({ body }) => body?.private !== undefined || body?.visibility !== undefined));
+    assert.match(messages(closed, 9)[0], /^Private\.$/m);
+  }
+  const open = existing(false);
+  await handle(request, open, context);
+  assert.ok(open.github.actions().includes(`PUT ${REPO}/interaction-limits`));
+  assert.ok(!open.github.actions().includes(`POST ${REPO}/actions/policies`), 'the policy of the owner stays');
+  const refused = existing(false);
+  await assert.rejects(handle(ask('Visibility: private'), refused, context), /already public/);
+  assert.deepEqual(refused.github.actions(), []);
 });
 
 const withoutHosting = { ...request, issue: { ...request.issue, body: `${request.issue.body}\nHosting: none` } };

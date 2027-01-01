@@ -60,7 +60,7 @@ If I rename a Project, use its new name.
    - without code: deliverables, format, language, sources.
 3. Ask me to validate it with a single card: « Valider et démarrer », « Valider sans démarrer » or « À modifier ». Once I have validated it, create the sheet: an issue named after the project, with the labels `project` and `ready`. Under the heading `## Validated outline`, write the outline in English, without adding or removing anything.
 
-By default: React and Vite, free hosting and database at Cloudflare, private repository, interface in English. A project only has a repository if it needs one, and it can get one later.
+By default: React and Vite, free hosting and database at Cloudflare, public repository, interface in English. A project only has a repository if it needs one, and it can get one later. If I want it private, warn me before you write its sheet: everyone can read the sheets.
 
 ## Start a project
 
@@ -72,9 +72,9 @@ By default: React and Vite, free hosting and database at Cloudflare, private rep
    Description: (one sentence, 200 characters at most)
    ```
 
-   If the outline says that nothing goes online, add the line `Hosting: none`: the repository gets no key of the host, and no merge starts a deployment.
+   If the outline says that nothing goes online, add the line `Hosting: none`: the repository gets no key of the host, and no merge starts a deployment. If I asked for a private repository, add `Visibility: private`.
 
-   The factory creates the repository and answers in that issue, usually in less than 2 minutes. The thread waits for its answer for 10 minutes at most. If it fails, correct the request if you can, otherwise tell me and stop there.
+   The factory creates the repository and answers in that issue, usually in less than 2 minutes. Pass on to me the settings it leaves to me. The thread waits for its answer for 10 minutes at most. If it fails, correct the request if you can, otherwise tell me and stop there.
 2. Pick the first « Réserve » Project that no sheet mentions, and write its name in the sheet right away, so that it is never given out twice. If none is left, tell me: the `README.md` says what to do.
 3. Send it `[START]`.
 4. When it answers `[READY]`, replace the label `ready` with `active`.
