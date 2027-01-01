@@ -14,7 +14,7 @@ test('an ordinary change waits for nothing', async (t) => {
 });
 
 test('what decides always waits, also when it is moved away, linked or hidden', async (t) => {
-  for (const path of ['.github/workflows/x.yml', 'approval/a.mjs', 'chain/judge.md', 'gate/reviewer.md', 'improvement/chain-measure/expected.json', 'template/.github/CODEOWNERS', 'template/conditions.json', 'factory/create-repo.mjs', 'testing/fake-github.mjs', 'settings.json', 'gate/review.mjs', 'gate/copy.mjs', 'factory/github.mjs', 'hosting/package.json', '.gitattributes', 'chain']) {
+  for (const path of ['.github/workflows/x.yml', 'approval/a.mjs', 'chain/judge.md', 'gate/reviewer.md', 'improvement/chain-measure/expected.json', 'template/.github/CODEOWNERS', 'template/conditions.json', 'factory/create-repo.mjs', 'factory/factory.mjs', 'factory/key-protection.mjs', 'testing/fake-github.mjs', 'settings.json', 'gate/review.mjs', 'gate/copy.mjs', 'factory/github.mjs', 'hosting/package.json', '.gitattributes', 'chain']) {
     assert.equal((await examineChange(t, {}, { [path]: 'x\n' })).waits.length, 1, path);
   }
   assert.match((await examineChange(t, { 'chain/a.mjs': 'x\n' }, { 'chain/a.mjs': null, 'docs/a.mjs': 'x\n' })).waits[0], /chain\/a\.mjs/);
