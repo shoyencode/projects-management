@@ -38,7 +38,7 @@ In French, in your own words. For example:
 | « Mets X en pause » | The agents save their work and stop |
 | « Redémarre X » | It takes stock, then the agents go on |
 | « Clôture X » | Final report, repository read-only. The application and its database stay online |
-| « X a besoin de code » | The project gets a repository, with its protections and its hosting |
+| « X a besoin de code » | The project gets a public repository, with its protections and its hosting. Say « dépôt privé » if you want it private |
 | « Mets tout en pause » | Every project stops, improvement included |
 | « Où en sont mes projets ? » | A table: state, current work, what waits for your answer |
 | An idea to improve this tool | It has the idea studied and comes back with a recommendation |

@@ -40,12 +40,21 @@ export const RULESETS = [
   },
 ];
 
+/** In a public repository, GitHub refuses `pull_request_target` unless a policy allows it. Any event missing here is refused. */
+export const GATE_POLICY = {
+  name: 'Gate',
+  enforcement: 'active',
+  conditions: { workflow_path: { include: ['.github/workflows/gate.yml'], exclude: [] } },
+  rules: [{ type: 'restrict_action_events', parameters: { allowed_events: ['pull_request_target', 'workflow_run', 'workflow_dispatch'] } }],
+};
+
 const KEY = 'gate';
 
 /**
  * @param {object} tools    github: signed in as the owner, agents: as the agents' account, host: where applications run.
  * @param {object} request  owner, agentsAccount, name, description, sheetUrl, outline, secrets, variables, byOwner (who asks),
- *   hosting ("none" without an application: the environments stay, or anyone could create them again without their limit).
+ *   hosting ("none" without an application: the environments stay, or anyone could create them again without their limit),
+ *   visibility ("private", otherwise public; it only counts when the repository is created).
  */
 export async function createRepo({ github, agents, host }, request) {
   const { owner, agentsAccount, name } = request;
@@ -54,16 +63,20 @@ export async function createRepo({ github, agents, host }, request) {
   const existing = github.find(`repos/${repo}`);
   // The sheet is recorded in the very call that creates the repository. Only the owner can change it.
   if (existing && existing.homepage !== request.sheetUrl) throw new Error(`The repository ${repo} already exists. Choose another name.`);
+  // A repository that exists keeps its visibility: only the owner changes it, because what was public once can have been copied.
+  const isPublic = existing ? !existing.private : request.visibility !== 'private';
+  if (isPublic && request.visibility === 'private') throw new Error(`The repository ${repo} is already public. Only the owner can make it private, in its settings.`);
   if (!existing) {
     await host.checkName(name);
     github.api('POST', 'user/repos', {
       name,
       description: request.description,
       homepage: request.sheetUrl,
-      private: true,
+      private: !isPublic,
       auto_init: true,
     });
   }
+  if (isPublic) keepStrangersOut(github, repo);
   github.api('PUT', `repos/${repo}/topics`, { names: [TOPIC] });
 
   // The files go first: once the rules are on, nobody can write to main directly.
@@ -123,13 +136,32 @@ export async function createRepo({ github, agents, host }, request) {
     github.api(id ? 'PUT' : 'POST', `repos/${repo}/rulesets${id ? `/${id}` : ''}`, ruleset);
   }
 
+  // Only a public repository can have this policy, and only there is it needed.
+  if (isPublic && !github.api('GET', `repos/${repo}/actions/policies`).policies.some(({ name }) => name === GATE_POLICY.name)) {
+    github.api('POST', `repos/${repo}/actions/policies`, GATE_POLICY);
+  }
+
   // GitHub answers with an invitation, or with nothing when the account already has access.
   const invitation = github.api('PUT', `repos/${repo}/collaborators/${agentsAccount}`);
   if (invitation?.id) agents.api('PATCH', `user/repository_invitations/${invitation.id}`);
 
-  if (!hosted) return { repo };
+  if (!hosted) return { repo, isPublic };
   await startWorkflow(github, repo, 'deploy.yml', { target: 'staging' });
-  return { repo, staging: await host.address(name, 'staging') };
+  return { repo, isPublic, staging: await host.address(name, 'staging') };
+}
+
+/** Before anything is written there: agents read what strangers write. */
+function keepStrangersOut(github, repo) {
+  github.api('PATCH', `repos/${repo}`, {
+    pull_request_creation_policy: 'collaborators_only',
+    security_and_analysis: { secret_scanning: { status: 'enabled' }, secret_scanning_push_protection: { status: 'enabled' } },
+  });
+  try {
+    github.api('PUT', `repos/${repo}/interaction-limits`, { limit: 'collaborators_only', expiry: 'six_months' });
+  } catch (error) {
+    // The owner already set a limit for the whole account, which GitHub puts first.
+    if (!error.message.includes('HTTP 409')) throw error;
+  }
 }
 
 async function writeTemplate(github, repo, values) {

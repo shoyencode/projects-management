@@ -9,6 +9,10 @@ import { connect } from './github.mjs';
 import { STATES, changeState, deleteApp } from './project-state.mjs';
 
 const NO_HOSTING = 'No hosting: merges put nothing online, and the repository holds no key of the host. An application already online stays there, without updates.';
+const visibilityOf = (repo, isPublic) =>
+  isPublic
+    ? `Public. Two settings are left to the owner, because the factory cannot make them: in https://github.com/${repo}/settings, "Issues" on "Collaborators only"; then, in "Moderation options", "Code review limits" on.`
+    : 'Private.';
 const MARKER = /<!-- factory: (\{.*?\}) -->/;
 
 /** Reads "Name: value" lines, whatever the Markdown around them. */
@@ -28,7 +32,11 @@ export function readRequest(body) {
   if (hosting !== undefined && !/^[\s*`]*:[\s*`]*none[\s*`]*$/i.test(hosting)) {
     throw new Error('The line "Hosting: …" can only say "none". Leave it out for a project with an application.');
   }
-  return { sheet: Number(sheet), name, description, ...(hosting !== undefined && { hosting: 'none' }) };
+  // Here too: ignored, it would publish a repository that was meant to be private.
+  const visibility = body.match(/^[^a-z\n]*visibility(?![a-z])(.*)$/im)?.[1];
+  const chosen = visibility?.match(/^[\s*`]*:[\s*`]*(public|private)[\s*`]*$/i)?.[1].toLowerCase();
+  if (visibility !== undefined && !chosen) throw new Error('The line "Visibility: …" can only say "private" or "public". Without it, a new repository is public.');
+  return { sheet: Number(sheet), name, description, ...(hosting !== undefined && { hosting: 'none' }), ...(chosen && { visibility: chosen }) };
 }
 
 export function readOutline(body) {
@@ -55,7 +63,7 @@ export async function handle(event, tools, context) {
     const request = readRequest(issue.body ?? '');
     const sheet = local.api('GET', `${here}/issues/${request.sheet}`);
     if (!sheet.labels.some(({ name }) => name === 'project')) throw new Error(`Issue #${request.sheet} is not a project sheet.`);
-    const { repo, staging } = await createRepo(tools, {
+    const { repo, isPublic, staging } = await createRepo(tools, {
       ...context.creation,
       ...request,
       // Anyone who can write here can run an old event of the owner again: only a first run shows what they want now.
@@ -64,7 +72,7 @@ export async function handle(event, tools, context) {
       outline: readOutline(sheet.body ?? ''),
     });
     comment(request.sheet, `Repository of the project: https://github.com/${repo}\n${staging ? `Staging: ${staging}` : NO_HOSTING}\n\n<!-- factory: ${JSON.stringify({ repo })} -->`);
-    comment(issue.number, `Repository ready: \`${repo}\`\n${staging ? `Staging: ${staging} (online in a few minutes)` : NO_HOSTING}`);
+    comment(issue.number, `Repository ready: \`${repo}\`\n${visibilityOf(repo, isPublic)}\n${staging ? `Staging: ${staging} (online in a few minutes)` : NO_HOSTING}`);
     local.api('PATCH', `${here}/issues/${issue.number}`, { state: 'closed' });
     return;
   }
