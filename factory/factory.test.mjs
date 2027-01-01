@@ -27,6 +27,7 @@ function setUp({ github = {}, comments = [] } = {}) {
     agents: fakeGitHub(),
     local: fakeGitHub({ [`GET ${HERE}/issues/4`]: SHEET, [`GET ${HERE}/issues/4/comments.*`]: comments }),
     github: fakeGitHub({
+      'GET user': { id: 7, login: 'owner', name: 'Full Name' },
       [`GET ${REPO}/labels.*`]: [{ name: 'bug' }],
       [`GET ${REPO}/rulesets`]: [],
       [`GET ${REPO}/actions/policies`]: { policies: [] },
@@ -122,6 +123,18 @@ test('closes a public repository to strangers before anything is written there, 
   const policy = actions.indexOf(`POST ${REPO}/actions/policies`);
   assert.ok(policy !== -1 && policy < actions.indexOf(`PUT ${REPO}/collaborators/agents`));
   assert.match(messages(run, 9)[0], /Public\. Two settings are left to the owner/);
+});
+
+test('signs the first commits with the account, never with the full name of the owner', async () => {
+  const run = setUp();
+  await handle(request, run, context);
+  const commits = run.github.calls.filter(({ path, body }) => body?.message && path.startsWith(REPO));
+  assert.deepEqual(commits.map(({ method, path }) => `${method} ${path}`), [`PUT ${REPO}/contents/README.md`, `POST ${REPO}/git/commits`]);
+  for (const { body } of commits) {
+    for (const person of [body.author, body.committer]) assert.deepEqual(person, { name: 'owner', email: '7+owner@users.noreply.github.com' });
+  }
+  // GitHub would sign this one itself, with the full name.
+  assert.equal(run.github.calls.find(({ path }) => path === 'user/repos').body.auto_init, undefined);
 });
 
 test('allows in the policy every event that starts the gate of a project', async () => {

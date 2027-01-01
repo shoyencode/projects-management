@@ -73,7 +73,6 @@ export async function createRepo({ github, agents, host }, request) {
       description: request.description,
       homepage: request.sheetUrl,
       private: !isPublic,
-      auto_init: true,
     });
   }
   if (isPublic) keepStrangersOut(github, repo);
@@ -166,6 +165,18 @@ function keepStrangersOut(github, repo) {
 
 async function writeTemplate(github, repo, values) {
   const files = await readTemplate(values);
+  // Signed with the account, not with the full name of its owner, which GitHub would write for good in the first commits.
+  const { id, login } = github.api('GET', 'user');
+  const person = { name: login, email: `${id}+${login}@users.noreply.github.com` };
+  const signature = { author: person, committer: person };
+  // GitHub accepts no tree in an empty repository, only a file.
+  if (!github.find(`repos/${repo}/contents/README.md`)) {
+    github.api('PUT', `repos/${repo}/contents/README.md`, {
+      message: 'chore: first commit',
+      content: Buffer.from(`# ${values.name}\n`).toString('base64'),
+      ...signature,
+    });
+  }
   const parent = github.api('GET', `repos/${repo}/git/ref/heads/main`).object.sha;
   const tree = github.api('POST', `repos/${repo}/git/trees`, {
     tree: files.map(({ path, content, executable }) => ({
@@ -179,6 +190,7 @@ async function writeTemplate(github, repo, values) {
     message: 'chore: start from the shared template',
     tree: tree.sha,
     parents: [parent],
+    ...signature,
   });
   github.api('PATCH', `repos/${repo}/git/refs/heads/main`, { sha: commit.sha });
 }
