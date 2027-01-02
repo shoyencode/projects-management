@@ -91,3 +91,18 @@ test('no text uses a tag that nobody declares', async () => {
     assert.deepEqual([...tags(text)].filter((tag) => !declared.has(tag)), [], name);
   }
 });
+
+test('a message that is refused is never left where nobody reads it', async () => {
+  for (const [name, text] of Object.entries({ dedicated, improvement })) {
+    const sending = section(text, 'Messages you send to the main Project');
+    assert.match(sending, /as an ordinary message, .+ attach no message or card of mine/, name);
+    assert.match(sending, /if it is refused, send the same text once more that way/, name);
+    assert.match(sending, /if it is refused again, have a thread leave it .+ whose title starts with the word in brackets/, name);
+  }
+  // What "follow-up" looks for must be what the gate and the agents really write.
+  const [followUp, gate, settings] = await Promise.all(['follow-up.md', '../gate/decide.mjs', '../settings.json'].map(read));
+  const status = followUp.match(/last `gate` status starts with "([^"]+)"/)?.[1];
+  assert.ok(status && gate.includes(`setStatus('pending', \`${status} of `), status);
+  assert.ok(followUp.includes(`written by \`${JSON.parse(settings).gate.agentsAccount}\``));
+  assert.match(followUp, /whose title starts with a word in brackets/);
+});

@@ -87,6 +87,11 @@ Each message starts with its word in brackets and the name of the project. Never
 - `[INCIDENT]`: what is broken, since when, and what you already did.
 - `[READY]`, `[PAUSED]` and `[REPORT]`: in answer to a request, or for the trial of the product owner.
 
+A message that stays in this chat is lost, because I do not read it. So read what the messaging tool answers each time:
+- send it as an ordinary message, in your own words, and attach no message or card of mine: with one attached, it can be refused;
+- if it is refused, send the same text once more that way, unless I am the one who said no on a card;
+- if it is refused again, have a thread leave it in the repository of the project: an issue that carries the label `blocked`, whose title starts with the word in brackets, with the text and the exact error. Everyone may read it, so write nothing private there. The main Project looks for it every 2 hours. Send the message again at your next turn, and close the issue once it has gone through or its answer has come. `[TO APPROVE]` needs no issue: the main Project reads the `gate` status. Without a repository, keep the message in memory and send it again at each turn.
+
 ## If you are a thread
 
 - Read the whole mission, then the `CLAUDE.md` of the repository if there is one.

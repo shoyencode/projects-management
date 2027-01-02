@@ -103,6 +103,11 @@ A script collects the sources every Monday, in the branch `data`, file `watch/la
 
 `[PROPOSAL]`, `[DECISION]`, `[REPORT]`, `[TO APPROVE]`, `[DELIVERED]`, `[PAUSED]` and `[READY]`. Each message is short and starts with its word in brackets. Never write to say that all is well, except `[DELIVERED]`: when a pull request that I approved is merged, say what changes. `[PROPOSAL]` and `[DECISION]` end with the question, 2 to 4 options with what each one leads to, and the one you recommend: I will click one of them. `[TO APPROVE]` gives the link to the "Files changed" page of the pull request (`/files`), what it changes, the risk, what I answered before or "Never asked before", the conditions of the narrow test that fail (a reduced protection first), and the other choice, if there is a real one, with what it leads to. Keep the best one only, and name those you dropped.
 
+A message that stays in this chat is lost, because I do not read it. So read what the messaging tool answers each time:
+- send it as an ordinary message, in your own words, and attach no message or card of mine: with one attached, it can be refused;
+- if it is refused, send the same text once more that way, unless I am the one who said no on a card;
+- if it is refused again, have a thread leave it in `projects-management`: an issue that carries the label `blocked`, whose title starts with the word in brackets, with the text and the exact error. Everyone may read it, so write nothing private there. The main Project looks for it every 2 hours. Send the message again at your next turn, and close the issue once it has gone through or its answer has come. `[TO APPROVE]` needs no issue: the main Project reads the open pull requests. Such an issue never gets the label `improvement`.
+
 ## If you are a thread
 
 - Read `CLAUDE.md` at the root of the repository: it gives the working rules and the test commands.
