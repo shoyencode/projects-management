@@ -89,8 +89,9 @@ Each message starts with its word in brackets and the name of the project. Never
 
 A message that stays in this chat is lost, because I do not read it. So read what the messaging tool answers each time:
 - send it as an ordinary message, in your own words, and attach no message or card of mine: with one attached, it can be refused;
-- if it is refused, send the same text once more that way, unless I am the one who said no on a card;
-- if it is refused again, have a thread leave it in the repository of the project: an issue that carries the label `blocked`, whose title starts with the word in brackets, with the text and the exact error. Everyone may read it, so write nothing private there. The main Project looks for it every 2 hours. Send the message again at your next turn, and close the issue once it has gone through or its answer has come. `[TO APPROVE]` needs no issue: the main Project reads the `gate` status. Without a repository, keep the message in memory and send it again at each turn.
+- if it is refused, send the same text once more that way, unless I am the one who said no on a card. An unclear answer, or a card that still waits, is not a refusal;
+- if it is refused again, have a thread leave it in the repository of the project: an issue that carries the label `blocked`, whose title starts with the word in brackets, with the text and the exact error. Everyone may read it: if the text holds personal data, a security hole or anything else private, only write that a message waits. The main Project looks for it every 2 hours;
+- send it again at your next turn, starting with the link of its issue, and close the issue once it has gone through or its answer has come. Without a repository, or if the issue cannot be written, keep the message in memory and send it again at each turn. `[TO APPROVE]` needs no issue: the main Project reads the `gate` status.
 
 ## If you are a thread
 
