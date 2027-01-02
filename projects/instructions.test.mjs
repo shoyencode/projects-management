@@ -105,6 +105,7 @@ test('a message that is refused is never left where nobody reads it', async () =
   assert.ok(status && gate.includes(`setStatus('pending', \`${status} of `), status);
   assert.ok(followUp.includes(`issues written by \`${JSON.parse(settings).gate.agentsAccount}\``));
   assert.match(followUp, /whose title starts with one of the words in brackets that you receive/);
+  assert.match(followUp, /not handled yet, a new commit of a pull request included/);
   // A card for a change of the tool never comes before its attack, and the task never stops before it has looked.
   for (const text of [followUp, section(improvement, 'If you are a thread')]) assert.match(text, /the line `Attacked commit:`/);
   assert.ok(followUp.indexOf('look on GitHub for what waits for me') < followUp.indexOf('suspend this task'));
